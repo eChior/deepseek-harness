@@ -1,7 +1,8 @@
 /** Prepare Desktop resources and publish their versions after every preparation stage succeeds. */
 
 import { execFileSync } from 'node:child_process'
-import { chmodSync, cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -23,14 +24,33 @@ type DesktopTarget = ReturnType<typeof desktopTargetPlatform>
 async function prepareElectron({ platform, arch }: DesktopTarget): Promise<string> {
   const require = createRequire(import.meta.url)
   const { version } = require('electron/package.json') as { version: string }
-  const archive = await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'download:electron',
-    () => downloadArtifact({ version, platform, arch, artifactName: 'electron', cacheRoot: BUILD_PATHS.downloads }))
+  // Windows 7 build: DSH_WIN7_ELECTRON_ARCHIVE names the locally built, Win7-patched Electron zip.
+  const localElectron = process.env.DSH_WIN7_ELECTRON_ARCHIVE
+  const archive = localElectron !== undefined && localElectron !== ''
+    ? localElectron
+    : await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'download:electron',
+      () => downloadArtifact({ version, platform, arch, artifactName: 'electron', cacheRoot: BUILD_PATHS.downloads }))
   rmSync(BUILD_PATHS.electron, { recursive: true, force: true })
   await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'extract:electron', () => extractZip(archive, { dir: BUILD_PATHS.electron }))
   const executable = preparedElectronExecutable(BUILD_PATHS.electron, platform)
   return execFileSync(executable, ['-p', 'process.versions.node'], {
     encoding: 'utf8', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
   }).trim()
+}
+
+/**
+ * Windows 7 build: unpack the bundled PowerShell 7.2 into runtime/pwsh when
+ * DSH_WIN7_PWSH_ARCHIVE names its zip; DSH_WIN7_PWSH_SHA256 must match the archive.
+ */
+async function prepareWin7Pwsh(): Promise<void> {
+  const archive = process.env.DSH_WIN7_PWSH_ARCHIVE
+  if (archive === undefined || archive === '') return
+  const expected = process.env.DSH_WIN7_PWSH_SHA256?.toLowerCase()
+  const actual = createHash('sha256').update(readFileSync(archive)).digest('hex')
+  if (expected !== actual) throw new Error(`desktop runtime: DSH_WIN7_PWSH_ARCHIVE has SHA-256 ${actual}, expected DSH_WIN7_PWSH_SHA256 ${String(expected)}`)
+  const destination = join(RUNTIME_ROOT, 'pwsh')
+  await extractZip(archive, { dir: destination })
+  if (!existsSync(join(destination, 'pwsh.exe'))) throw new Error('desktop runtime: DSH_WIN7_PWSH_ARCHIVE has no top-level pwsh.exe')
 }
 
 function prepareCli({ platform, arch }: DesktopTarget): void {
@@ -68,6 +88,7 @@ async function main(): Promise<void> {
   const { pnpm } = await readPrimaryRuntime(join(RUNTIME_ROOT, 'primary-runtime'))
   if (pnpm === undefined) throw new Error('desktop runtime: primary-runtime manifest has no pnpm version')
   await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'prepare:cli', async () => { prepareCli(target) })
+  await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'prepare:win7-pwsh', prepareWin7Pwsh)
   writeFileSync(join(RUNTIME_ROOT, 'versions.json'), `${JSON.stringify({
     schemaVersion: 1,
     node: nodeVersion,
