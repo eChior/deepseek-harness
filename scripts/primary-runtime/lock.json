@@ -5,9 +5,13 @@
   "targets": {
     "win-x64": {
       "nodeArchive": "win-x64.zip",
-      "nodeSha256": "e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f",
+      "nodeSha256": "f6368acc9f27e8213ce89b51dc0ee07825983057c1580cd904107bf41e981b25",
       "pythonTarget": "x86_64-pc-windows-msvc",
       "pythonSha256": "7c45c9622400d578709a9b2cddbe8124cc21d382409d9f13406d706d28e31b14",
+      "pythonNupkg": {
+        "url": "https://github.com/adang1345/PythonVista/releases/download/v3.12.14/python.3.12.14.nupkg",
+        "sha256": "13bd3e7542903b0e1159ca222cbdde3e1e5baf2d6621a9733effc343a23cd59d"
+      },
       "wheels": [
         {
           "url": "https://files.pythonhosted.org/packages/2d/57/8aeaf160312f7f489dea47ab61e430b5cb051f59a98ae68b7133ce8fa06a/numpy-2.3.5-cp312-cp312-win_amd64.whl",
