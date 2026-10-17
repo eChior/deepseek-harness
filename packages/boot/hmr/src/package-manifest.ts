@@ -84,7 +84,11 @@ function requireInternal(id: string): unknown {
 }
 
 function loadNodeInternals(): NativeAccess {
-  const realm = requireInternal('internal/bootstrap/realm') as { internalBinding(id: 'modules'): PackageBinding }
+  // The addon only accepts the Electron builds it has analyzed, which excludes the Windows 7 build's Electron 44.2.0;
+  // under --expose-internals Node's own test module hands out the same `internalBinding`.
+  const realm = (requireInternal('internal/bootstrap/realm') ?? requireInternal('internal/test/binding')) as {
+    internalBinding(id: 'modules'): PackageBinding
+  }
   const esm = requireInternal('internal/modules/esm/loader') as {
     getOrInitializeCascadedLoader(): NativeAccess['esmLoader']
   }
