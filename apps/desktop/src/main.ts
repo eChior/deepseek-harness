@@ -31,6 +31,7 @@ import { resolveDesktopPaths } from './paths.ts'
 import { DesktopProjectManager } from './project-manager.ts'
 import { createDesktopSharedTextures } from './shared-texture/main.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
+import { win7HostEnvironment } from './win7-environment.ts'
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
 import { installDesktopFileDrag } from './file-drag.ts'
 import { installDesktopDirectoryPicker } from './directory-picker.ts'
@@ -548,7 +549,7 @@ async function main(): Promise<void> {
   const backend = new DesktopBackendController((onFailure) => {
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject, {
       inspectPort: developmentHostInspectPort(development),
-      environment: { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() },
+      environment: { ...win7HostEnvironment(hostEnvironment, process.resourcesPath), DSH_CLIENT_VERSION: desktopClientVersion() },
       primaryRuntime,
       packageManager: resources,
       frameReceiverPath: resources.frameReceiverPath,
