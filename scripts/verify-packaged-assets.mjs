@@ -11,7 +11,7 @@
  * Usage: `node scripts/verify-packaged-assets.mjs <unpacked-app-directory>`
  */
 
-import { closeSync, existsSync, globSync, openSync, readFileSync, readSync } from 'node:fs'
+import { closeSync, existsSync, globSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
 /** Source file to the archive entry it must appear as. */
@@ -164,9 +164,35 @@ function markerOf(entry) {
  */
 function carries(archiveFile, unpackedRoot, spec) {
   if (contains(archiveFile, spec.marker)) return true
-  if (!existsSync(unpackedRoot)) return false
-  return globSync(`**/${spec.file}`, { cwd: unpackedRoot })
-    .some(relative => contains(join(unpackedRoot, relative), spec.marker))
+  for (const found of named(unpackedRoot, spec.file)) {
+    if (contains(found, spec.marker)) return true
+  }
+  return false
+}
+
+/**
+ * Every file with this name under a directory tree.
+ *
+ * `globSync` is not used here: the tree holds tens of thousands of entries and the walk has to
+ * follow the same plain `readdir` the desktop uses, so a result proves the file is really on disk.
+ *
+ * @param root - directory to walk; a missing root yields nothing.
+ * @param name - base name to collect.
+ * @returns absolute paths of the matches.
+ */
+function named(root, name) {
+  if (!existsSync(root)) return []
+  const matches = []
+  const stack = [root]
+  while (stack.length > 0) {
+    const directory = stack.pop()
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name)
+      if (entry.isDirectory()) stack.push(path)
+      else if (entry.name === name) matches.push(path)
+    }
+  }
+  return matches
 }
 
 const patched = patchedPackages(repository)
@@ -180,6 +206,13 @@ const unpatched = patched
 if (missing.length > 0 || unpatched.length > 0) {
   for (const item of missing) console.error(`verify-packaged-assets: the package is missing ${item}`)
   for (const item of unpatched) console.error(`verify-packaged-assets: the package ships an unpatched ${item}`)
+  if (unpatched.length > 0) {
+    console.error(`verify-packaged-assets: looked under ${unpackedRoot} (${existsSync(unpackedRoot) ? 'present' : 'absent'})`)
+    for (const item of patched) {
+      const found = named(unpackedRoot, item.marker.file)
+      console.error(`verify-packaged-assets: ${item.entry} -> ${found.length === 0 ? 'no file named ' + item.marker.file : found.join(', ')}`)
+    }
+  }
   process.exit(1)
 }
 
