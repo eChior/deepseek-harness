@@ -34,6 +34,37 @@ if [ -f "$MENU_ENTRY" ] && ! grep -q -- '--ozone-platform' "$MENU_ENTRY"; then
     sed -i 's|^\(Exec="[^"]*"\) |\1 --ozone-platform=x11 --force-device-scale-factor=1.5 |' "$MENU_ENTRY" || true
 fi
 
+# Kylin and UOS create no desktop shortcut of their own, so the only clickable icon a user gets
+# is the application-menu entry. Drop a copy on each existing user's desktop, carrying the same
+# switches the menu entry now has; the desktop environment refuses to draw an untrusted launcher,
+# so the trust mark is set as the file's owner.
+if [ -f "$MENU_ENTRY" ]; then
+    for user_home in /home/*; do
+        [ -d "$user_home" ] || continue
+        owner=$(stat -c '%U' "$user_home" 2>/dev/null) || continue
+        [ "$owner" = "root" ] && continue
+        user_desktop="$user_home/桌面"
+        [ -d "$user_desktop" ] || user_desktop="$user_home/Desktop"
+        [ -d "$user_desktop" ] || continue
+        # An entry written by an older build points straight at the binary without the
+        # switches, so it starts on Wayland and dies before a window appears. Repair every
+        # launcher that targets this installation before adding the current one.
+        for existing in "$user_desktop"/*.desktop; do
+            [ -f "$existing" ] || continue
+            grep -q "/opt/${sanitizedProductName}/${executable}" "$existing" 2>/dev/null || continue
+            if ! grep -q -- '--ozone-platform' "$existing"; then
+                sed -i 's|^\(Exec="[^"]*"\) |\1 --ozone-platform=x11 --force-device-scale-factor=1.5 |' "$existing" || true
+            fi
+            chown "$owner":"$owner" "$existing" 2>/dev/null || true
+        done
+        shortcut="$user_desktop/${sanitizedProductName}.desktop"
+        cp "$MENU_ENTRY" "$shortcut" 2>/dev/null || continue
+        chown "$owner":"$owner" "$shortcut" 2>/dev/null || true
+        chmod 755 "$shortcut" 2>/dev/null || true
+        sudo -u "$owner" -H gio set "$shortcut" metadata::trusted true 2>/dev/null || true
+    done
+fi
+
 if hash update-mime-database 2>/dev/null; then
     update-mime-database /usr/share/mime || true
 fi

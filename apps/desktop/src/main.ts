@@ -3,7 +3,7 @@ import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
 import { execFileSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
@@ -175,12 +175,38 @@ function ensureLinuxDesktopShortcut(): void {
   } catch { desktop = join(app.getPath('home'), 'Desktop') }
   if (desktop === '' || !existsSync(desktop)) return
   const target = join(desktop, 'dsh.desktop')
-  if (existsSync(target)) return
+  // The switch flags belong in this line as well: a launcher starts the binary
+  // directly, and Kylin's native Wayland backend dies before the first frame
+  // without the X11 pin. main.ts appending them is not enough for the same
+  // reason the installer repairs the menu entry — Chromium resolves its ozone
+  // platform before the bundle runs.
+  const ozone = process.env.DSH_DESKTOP_OZONE_PLATFORM ?? 'x11'
+  const scale = process.env.DSH_DESKTOP_SCALE_FACTOR ?? '1.5'
+  const switches = `--ozone-platform=${ozone} --force-device-scale-factor=${scale}`
+  // A launcher written by an older build points at this binary without the
+  // switches, so clicking it dies before a window appears and the user has to
+  // find the new one. Repair those first.
+  try {
+    for (const name of readdirSync(desktop)) {
+      if (!name.endsWith('.desktop')) continue
+      const entry = join(desktop, name)
+      const current = readFileSync(entry, 'utf8')
+      if (!current.includes(process.execPath) || current.includes('--ozone-platform=')) continue
+      const repaired = current.replace(/^(Exec="[^"]*") /mu, `$1 ${switches} `)
+      if (repaired !== current) writeFileSync(entry, repaired)
+    }
+  } catch (error: unknown) {
+    console.warn('desktop shortcut: cannot repair existing entries', error)
+  }
+  if (existsSync(target)) {
+    const current = readFileSync(target, 'utf8')
+    if (current.includes('--ozone-platform=')) return
+  }
   const entry = [
     '[Desktop Entry]',
     'Type=Application',
     'Name=益办公',
-    `Exec="${process.execPath}" %U`,
+    `Exec="${process.execPath}" --ozone-platform=${ozone} --force-device-scale-factor=${scale} %U`,
     'Icon=deepseek-harness',
     'Terminal=false',
     'Categories=Development;',
