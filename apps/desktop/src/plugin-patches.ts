@@ -13,8 +13,8 @@
  */
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 /** Packages this distribution patches, and the marker file that proves it. */
 const PATCHED_PACKAGES: readonly { readonly name: string; readonly marker: string }[] = [
@@ -95,31 +95,6 @@ function digest(path: string): string | undefined {
 
 
 /**
- * Copy a directory tree by reading and writing every file.
- *
- * `cpSync` cannot read from inside an asar archive: Electron patches the file
- * calls but not the directory walker it uses. Reading each file through `fs`
- * works on both a real directory and an archive.
- * @param source - file or directory to copy.
- * @param target - destination path for the same entry.
- */
-function copyTree(source: string, target: string): void {
-  if (statSync(source).isDirectory()) {
-    // pnpm links a profile package to the store; a directory here is either
-    // that link resolved or a plain copy, and both take the same walk.
-    mkdirSync(target, { recursive: true })
-    for (const entry of readdirSync(source)) copyTree(join(source, entry), join(target, entry))
-    return
-  }
-  mkdirSync(dirname(target), { recursive: true })
-  // A file pnpm installed may be a hard link into the store and read-only:
-  // writing through it either fails or edits the store. Replace the name
-  // instead of the contents.
-  if (existsSync(target)) unlinkSync(target)
-  writeFileSync(target, readFileSync(source))
-}
-
-/**
  * Copy the packaged copy of every patched plugin over the profile's copy.
  * @param options Packaged installation root and the home directory beside it.
  * @returns the package names that were written.
@@ -139,15 +114,13 @@ export function syncPatchedPlugins(options: PatchedPluginSyncOptions): string[] 
       continue
     }
     if (digest(join(target, marker)) === sourceDigest) continue
-    // Replace the whole target tree instead of writing over it. pnpm installs a
-    // profile package as a symlink into its store, and writing through that link
-    // edits the store itself — every other package sharing those files breaks
-    // with it. Files the new build no longer ships would survive a plain
-    // overlay too, so the tree is rebuilt from the packaged copy every time the
-    // marker differs.
+    // Remove the profile copy instead of copying the packaged one here. The bundle resolver
+    // prefers the installation, so dropping the stale copy is enough to make the patched
+    // build win — and it keeps this start-up path away from the archive entirely: reading a
+    // package out of app.asar walks Electron's patched fs, which faults on Windows 7 with
+    // 0xC0000005 once a few hundred entries go through it.
     if (existsSync(target)) rmSync(target, { recursive: true, force: true })
-    copyTree(source, target)
-    options.log?.(`patched plugin: refreshed ${name} at ${target}`)
+    options.log?.(`patched plugin: dropped the profile copy of ${name}`)
     written.push(name)
   }
   // The copies above only help when the installation carries one. Rewrite the

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -38,10 +38,11 @@ describe('syncPatchedPlugins', () => {
     expect(written).toContain('@michengai/dsh-skills-manager')
   })
 
-  it('replaces a symlinked profile package without editing its store target', () => {
+  it('drops a symlinked profile package without editing its store target', () => {
     // pnpm installs a profile package as a link into its store. Writing through
     // that link edits the store, and every package sharing the file breaks with
-    // it — an update then loses the knowledge base and the session service.
+    // it — an update then loses the knowledge base and the session service. The
+    // link itself is unlinked, which leaves the store untouched.
     const home = mkdtempSync(join(tmpdir(), 'dsh-plugin-sync-'))
     const profile = join(home, 'profiles', 'desktop')
     const store = join(home, '.store', PACKAGE)
@@ -56,12 +57,11 @@ describe('syncPatchedPlugins', () => {
     // The store keeps the published bytes...
     expect(readFileSync(join(store, 'lib', 'repository-git.js'), 'utf8'))
       .toContain('if (code === "error.repo.noGit") throw error;')
-    // ...and the profile now holds a real directory with the patched copy.
-    expect(readFileSync(join(profile, 'node_modules', MARKER), 'utf8'))
-      .toContain('if (code === "error.repo.noGit") return;')
+    // ...and the profile no longer carries a copy, so the packaged one is used.
+    expect(existsSync(join(profile, 'node_modules', MARKER))).toBe(false)
   })
 
-  it('replaces an unpatched profile copy with the packaged one', () => {
+  it('drops an unpatched profile copy so the packaged one wins', () => {
     const home = homeWithProfile('if (code === "error.repo.noGit") throw error;')
     const dshRoot = installWithPatch('if (code === "error.repo.noGit") return;')
     const log = vi.fn<(message: string) => void>()
@@ -69,8 +69,9 @@ describe('syncPatchedPlugins', () => {
     const written = syncPatchedPlugins({ dshRoot, home, log })
 
     expect(written).toEqual(['@michengai/dsh-skills-manager'])
-    expect(readFileSync(join(home, 'profiles', 'desktop', 'node_modules', MARKER), 'utf8'))
-      .toBe('if (code === "error.repo.noGit") return;')
+    // The bundle resolver reads the installation first, so removing the stale profile copy is
+    // enough — and it keeps start-up from walking the archive.
+    expect(existsSync(join(home, 'profiles', 'desktop', 'node_modules', MARKER))).toBe(false)
     // The second entry in the list is absent here, and it says so; what this
     // case is about is the replacement message for the plugin that is present.
     expect(log.mock.calls.some(([message]) => message.includes('@michengai/dsh-skills-manager')))

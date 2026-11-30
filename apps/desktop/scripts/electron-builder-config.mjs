@@ -98,12 +98,7 @@ export function createElectronBuilderConfig(
     `**/node_modules/@deepseek-ai/libreoffice-kit-${resolvedPlatform}-${resolvedArch}/**/*`,
     // A spawned interpreter cannot read inside app.asar: the write-back script
     // and the image reader have to exist as real files next to the archive.
-    '**/node_modules/@deepseek-ai/dsh-veil/assets/*',
-    // The desktop copies these two plugins out of the archive on every start to keep the profile
-    // patched. Reading them through the asar adapter walks Electron's patched fs on Windows 7,
-    // where that path ends in an access violation, so the copies live on disk.
-    '**/node_modules/@michengai/dsh-skills-manager/**',
-    '**/node_modules/dsh-weknora-panel/**']
+    '**/node_modules/@deepseek-ai/dsh-veil/assets/*']
   const windowsSigner = packagesWindows && !unsigned
     ? createWindowsTokenSigner({
         certificateFile: env.DSH_DESKTOP_WINDOWS_CER_FILE,
