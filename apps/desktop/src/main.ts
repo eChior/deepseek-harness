@@ -107,7 +107,7 @@ if (process.platform === 'linux') app.setName('deepseek-harness')
  */
 function readDeclaredXftDpi(): number | undefined {
   try {
-    const output = execFileSync('xrdb', ['-query'], { encoding: 'utf8', timeout: 2_000 })
+    const output = execFileSync('xrdb', ['-query'], { encoding: 'utf8', timeout: 2_000, stdio: ['ignore', 'pipe', 'ignore'] })
     const declared = /^Xft\.dpi:[ \t]*(\d+)/mu.exec(output)?.[1]
     if (declared === undefined) return undefined
     const value = Number.parseInt(declared, 10)
@@ -171,7 +171,7 @@ function ensureLinuxDesktopShortcut(): void {
   if (process.platform !== 'linux' || !app.isPackaged) return
   let desktop = ''
   try {
-    desktop = execFileSync('xdg-user-dir', ['DESKTOP'], { encoding: 'utf8' }).trim()
+    desktop = execFileSync('xdg-user-dir', ['DESKTOP'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
   } catch { desktop = join(app.getPath('home'), 'Desktop') }
   if (desktop === '' || !existsSync(desktop)) return
   const target = join(desktop, 'dsh.desktop')
@@ -214,7 +214,7 @@ function ensureLinuxDesktopShortcut(): void {
     '',
   ].join('\n')
   void writeFile(target, entry, { mode: 0o755 })
-    .then(() => { execFileSync('gio', ['set', target, 'metadata::trusted', 'true']) })
+    .then(() => { execFileSync('gio', ['set', target, 'metadata::trusted', 'true'], { stdio: 'ignore' }) })
     .catch((error: unknown) => { console.warn('desktop shortcut: unavailable', error) })
 }
 
