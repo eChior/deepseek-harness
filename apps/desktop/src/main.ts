@@ -3,7 +3,9 @@ import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
 import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
+import { release } from 'node:os'
 import { join } from 'node:path'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { installBundledReader } from './reader.ts'
@@ -305,9 +307,30 @@ interface RuntimeResources {
   readonly dsh: string
 }
 
+/**
+ * Absolute Node executable the Host child runs on.
+ *
+ * Electron's Node mode is the normal path, but Windows 7 cannot survive it: Electron 23 and Node 18
+ * both dropped that system, and the Host child dies with 0xC0000005 as soon as it reaches native
+ * code. The packaged build already carries a standalone `node.exe` for package installation, so a
+ * 6.x system runs the Host on that copy and never enters Electron's Node layout.
+ *
+ * @param development - Whether the application runs from source.
+ * @returns Path to the Node executable, falling back to this process when no bundle is present.
+ */
+function hostNodeExecutable(development: boolean): string {
+  const legacy = process.platform === 'win32' && release().startsWith('6.')
+  if (!legacy) return process.execPath
+  const bundled = join(
+    development ? join(app.getAppPath(), '.desktop-build', 'targets', 'win-x64', 'runtime') : join(process.resourcesPath, 'runtime'),
+    'primary-runtime', 'dependencies', 'node', 'bin', 'node.exe',
+  )
+  return existsSync(bundled) ? bundled : process.execPath
+}
+
 function runtimeResources(): RuntimeResources {
   const development = !app.isPackaged
-  const node = process.execPath
+  const node = hostNodeExecutable(development)
   const nodeBin = development ? join(app.getAppPath(), 'scripts', 'node-bin') : join(process.resourcesPath, 'runtime', 'bin')
   const pnpm = (development ? process.env.DSH_DESKTOP_PNPM_ENTRY : undefined)
     ?? (development ? join(app.getAppPath(), 'node_modules', 'pnpm', 'bin', 'pnpm.mjs')
