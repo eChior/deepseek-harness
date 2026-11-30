@@ -183,25 +183,28 @@ function ensureLinuxDesktopShortcut(): void {
   const ozone = process.env.DSH_DESKTOP_OZONE_PLATFORM ?? 'x11'
   const scale = process.env.DSH_DESKTOP_SCALE_FACTOR ?? '1.5'
   const switches = `--ozone-platform=${ozone} --force-device-scale-factor=${scale}`
-  // A launcher written by an older build points at this binary without the
-  // switches, so clicking it dies before a window appears and the user has to
-  // find the new one. Repair those first.
+  // Repair the launcher the user already keeps before adding another one. A
+  // shortcut written by an older build points at this binary without the
+  // switches, so clicking it starts on Wayland and dies before a window
+  // appears; a second icon appearing next to it is what makes users delete the
+  // wrong one. So: patch every entry that targets this binary, and only create
+  // one when the desktop carries none at all.
+  let launcherFound = false
   try {
     for (const name of readdirSync(desktop)) {
       if (!name.endsWith('.desktop')) continue
       const entry = join(desktop, name)
       const current = readFileSync(entry, 'utf8')
-      if (!current.includes(process.execPath) || current.includes('--ozone-platform=')) continue
+      if (!current.includes(process.execPath)) continue
+      launcherFound = true
+      if (current.includes('--ozone-platform=')) continue
       const repaired = current.replace(/^(Exec="[^"]*") /mu, `$1 ${switches} `)
       if (repaired !== current) writeFileSync(entry, repaired)
     }
   } catch (error: unknown) {
     console.warn('desktop shortcut: cannot repair existing entries', error)
   }
-  if (existsSync(target)) {
-    const current = readFileSync(target, 'utf8')
-    if (current.includes('--ozone-platform=')) return
-  }
+  if (launcherFound) return
   const entry = [
     '[Desktop Entry]',
     'Type=Application',
