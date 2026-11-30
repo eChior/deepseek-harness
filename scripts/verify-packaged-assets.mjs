@@ -12,7 +12,7 @@
  */
 
 import { closeSync, existsSync, globSync, openSync, readFileSync, readSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 /** Source file to the archive entry it must appear as. */
 const ASSETS = [
@@ -24,7 +24,10 @@ const ASSETS = [
 ]
 
 /** Patches that leave a marker inside a packed dependency, keyed by the package they patch. */
-const PATCH_MARKERS = new Map([['@michengai/dsh-skills-manager', 'fs.mkdir(managerHomePath()']])
+const PATCH_MARKERS = new Map([
+  ['@michengai/dsh-skills-manager', { marker: 'fs.mkdir(managerHomePath()', file: 'repository-git.js' }],
+  ['dsh-weknora-panel', { marker: 'Config: z.object', file: 'index.js' }],
+])
 
 /** Bytes read per pass while scanning the archive. */
 const CHUNK = 4 * 1024 * 1024
@@ -139,21 +142,40 @@ for (const [source, name] of ASSETS) {
 /**
  * Find the marker a patched dependency must contain.
  * @param entry - `patchedDependencies` key, which carries the patched version.
- * @returns the marker text, or undefined when this patch leaves none.
+ * @returns the marker and the file that carries it, or undefined when this patch leaves none.
  */
 function markerOf(entry) {
-  for (const [name, marker] of PATCH_MARKERS) {
-    if (entry === name || entry.startsWith(`${name}@`)) return marker
+  for (const [name, spec] of PATCH_MARKERS) {
+    if (entry === name || entry.startsWith(`${name}@`)) return spec
   }
   return undefined
+}
+
+/**
+ * Report whether the package carries a marker, in the archive or beside it.
+ *
+ * A dependency listed in `asarUnpack` keeps only a stub inside `app.asar`; its bytes move to
+ * `app.asar.unpacked`, where the desktop reads them with plain file calls.
+ *
+ * @param archiveFile - packed `app.asar` of this build.
+ * @param unpackedRoot - `app.asar.unpacked` next to it, which may not exist.
+ * @param spec - marker text and the file expected to carry it.
+ * @returns true when any copy of that file contains the marker.
+ */
+function carries(archiveFile, unpackedRoot, spec) {
+  if (contains(archiveFile, spec.marker)) return true
+  if (!existsSync(unpackedRoot)) return false
+  return globSync(`**/${spec.file}`, { cwd: unpackedRoot })
+    .some(relative => contains(join(unpackedRoot, relative), spec.marker))
 }
 
 const patched = patchedPackages(repository)
   .map(entry => ({ entry, marker: markerOf(entry) }))
   .filter(item => item.marker !== undefined)
+const unpackedRoot = join(dirname(archive), 'app.asar.unpacked')
 const unpatched = patched
-  .filter(item => !contains(archive, item.marker))
-  .map(item => `${item.entry} (${item.marker} absent)`)
+  .filter(item => !carries(archive, unpackedRoot, item.marker))
+  .map(item => `${item.entry} (${item.marker.marker} absent)`)
 
 if (missing.length > 0 || unpatched.length > 0) {
   for (const item of missing) console.error(`verify-packaged-assets: the package is missing ${item}`)
