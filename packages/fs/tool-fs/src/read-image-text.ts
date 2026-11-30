@@ -162,6 +162,32 @@ function newestConversationImage(ctx: Context, sessionId: string | undefined): I
   return pickConversationImage(session.snapshotEvents())
 }
 
+/**
+ * Summarize the part types the conversation's own messages carry.
+ *
+ * A prompt-mode Host reads the picture and keeps only the text it recognized, so a message
+ * with `text` and no `image` is the signature of that path rather than a failed upload.
+ * @param ctx - the registration scope, read for the session store.
+ * @param sessionId - the calling agent's session identity.
+ * @returns a short description such as `text only, 2 message(s)`.
+ */
+function describeConversationParts(ctx: Context, sessionId: string | undefined): string {
+  if (sessionId === undefined) return 'no session'
+  const sessions = ctx.get('sessions')
+  if (sessions === undefined) return 'no session store'
+  const session = sessions.get(sessionId as Parameters<typeof sessions.get>[0])
+  if (session === undefined) return `session ${sessionId} is not loaded`
+  // oxlint-disable-next-line typescript/no-deprecated -- Session history read; the async projection is not available to a tool body.
+  const messages = session.snapshotEvents().filter(event => event.type === 'user/message')
+  if (messages.length === 0) return 'no user message'
+  const types = new Set<string>()
+  for (const event of messages) {
+    const content = (event.data as { content?: readonly { type: string }[] }).content ?? []
+    for (const part of content) types.add(part.type)
+  }
+  return `${types.size === 0 ? 'empty message' : [...types].join('+')}, ${messages.length} message(s)`
+}
+
 /** What one reader call produced: plain text, or text with its geometry. */
 type ReadOutcome =
   | { readonly kind: 'text'; readonly text: string }
@@ -367,7 +393,10 @@ export function applyReadImageTextTool(ctx: Context): void {
       if (attachments === undefined) throw new Error('cannot read the conversation picture: no attachment service is mounted')
       const ref = newestConversationImage(ctx, exec.agent?.id)
       if (ref === undefined) {
-        throw new Error('this conversation has no picture to read; pass file_path to read one from disk')
+        // Say what the conversation actually holds: a picture the Host turned into text
+        // before it reached the message (prompt-mode OCR) looks identical to one that never
+        // arrived, and the two need different fixes.
+        throw new Error(`this conversation has no picture to read (${describeConversationParts(ctx, exec.agent?.id)}); pass file_path to read one from disk`)
       }
       const request = await attachments.readImageRequest(
         ref,
