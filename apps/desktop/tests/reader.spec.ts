@@ -119,14 +119,17 @@ describe('installBundledReader', () => {
 
   it('unpacks the Windows 7 archive on the 6.x line', async () => {
     const resources = packaged({ 'dsh-ocr.exe': 'x', 'libSkiaSharp.dll': 'y' }, 'dsh-ocr-win7-x64.zip')
+    // One home for both the call and the assertion: root() creates a fresh
+    // temporary directory each time, so calling it twice compares two homes.
+    const home = root()
     const path = await installBundledReader({
       resources,
-      home: root(),
+      home,
       platform: 'win32',
       architecture: 'x64',
       systemVersion: '6.1.7601',
     })
-    expect(path).toBe(join(root(), 'redaction', 'ocr', 'dsh-ocr.exe'))
+    expect(path).toBe(join(home, 'redaction', 'ocr', 'dsh-ocr.exe'))
   })
 
   it('reports nothing when the archive is missing, rather than throwing', async () => {
