@@ -46,16 +46,14 @@ if [ -f "$MENU_ENTRY" ]; then
         user_desktop="$user_home/桌面"
         [ -d "$user_desktop" ] || user_desktop="$user_home/Desktop"
         [ -d "$user_desktop" ] || continue
-        # An entry written by an older build points straight at the binary without the
-        # switches, so it starts on Wayland and dies before a window appears. Repair every
-        # launcher that targets this installation before adding the current one.
+        # A launcher written by an older build points straight at the binary without the
+        # switches, so it starts on Wayland and dies before a window appears. Replace it
+        # rather than leaving two icons behind: the one this script writes carries the
+        # switches and is trusted.
         for existing in "$user_desktop"/*.desktop; do
             [ -f "$existing" ] || continue
             grep -q "/opt/${sanitizedProductName}/${executable}" "$existing" 2>/dev/null || continue
-            if ! grep -q -- '--ozone-platform' "$existing"; then
-                sed -i 's|^\(Exec="[^"]*"\) |\1 --ozone-platform=x11 --force-device-scale-factor=1.5 |' "$existing" || true
-            fi
-            chown "$owner":"$owner" "$existing" 2>/dev/null || true
+            rm -f "$existing" 2>/dev/null || true
         done
         shortcut="$user_desktop/${sanitizedProductName}.desktop"
         cp "$MENU_ENTRY" "$shortcut" 2>/dev/null || continue

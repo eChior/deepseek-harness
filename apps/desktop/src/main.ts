@@ -3,7 +3,6 @@ import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
@@ -167,60 +166,6 @@ function currentDesktopLocale(): ReturnType<typeof resolveDesktopLocale> {
  * folder name such as 桌面; without the tool the English name is the only guess, and the file is
  * skipped when that directory does not exist.
  */
-function ensureLinuxDesktopShortcut(): void {
-  if (process.platform !== 'linux' || !app.isPackaged) return
-  let desktop = ''
-  try {
-    desktop = execFileSync('xdg-user-dir', ['DESKTOP'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
-  } catch { desktop = join(app.getPath('home'), 'Desktop') }
-  if (desktop === '' || !existsSync(desktop)) return
-  const target = join(desktop, 'dsh.desktop')
-  // The switch flags belong in this line as well: a launcher starts the binary
-  // directly, and Kylin's native Wayland backend dies before the first frame
-  // without the X11 pin. main.ts appending them is not enough for the same
-  // reason the installer repairs the menu entry — Chromium resolves its ozone
-  // platform before the bundle runs.
-  const ozone = process.env.DSH_DESKTOP_OZONE_PLATFORM ?? 'x11'
-  const scale = process.env.DSH_DESKTOP_SCALE_FACTOR ?? '1.5'
-  const switches = `--ozone-platform=${ozone} --force-device-scale-factor=${scale}`
-  // Repair the launcher the user already keeps before adding another one. A
-  // shortcut written by an older build points at this binary without the
-  // switches, so clicking it starts on Wayland and dies before a window
-  // appears; a second icon appearing next to it is what makes users delete the
-  // wrong one. So: patch every entry that targets this binary, and only create
-  // one when the desktop carries none at all.
-  let launcherFound = false
-  try {
-    for (const name of readdirSync(desktop)) {
-      if (!name.endsWith('.desktop')) continue
-      const entry = join(desktop, name)
-      const current = readFileSync(entry, 'utf8')
-      if (!current.includes(process.execPath)) continue
-      launcherFound = true
-      if (current.includes('--ozone-platform=')) continue
-      const repaired = current.replace(/^(Exec="[^"]*") /mu, `$1 ${switches} `)
-      if (repaired !== current) writeFileSync(entry, repaired)
-    }
-  } catch (error: unknown) {
-    console.warn('desktop shortcut: cannot repair existing entries', error)
-  }
-  if (launcherFound) return
-  const entry = [
-    '[Desktop Entry]',
-    'Type=Application',
-    'Name=益办公',
-    `Exec="${process.execPath}" --ozone-platform=${ozone} --force-device-scale-factor=${scale} %U`,
-    'Icon=deepseek-harness',
-    'Terminal=false',
-    'Categories=Development;',
-    'StartupWMClass=deepseek-harness',
-    '',
-  ].join('\n')
-  void writeFile(target, entry, { mode: 0o755 })
-    .then(() => { execFileSync('gio', ['set', target, 'metadata::trusted', 'true'], { stdio: 'ignore' }) })
-    .catch((error: unknown) => { console.warn('desktop shortcut: unavailable', error) })
-}
-
 function quitWithoutConfirmation(): void {
   skipQuitConfirmation = true
   app.quit()
@@ -327,7 +272,6 @@ app.whenReady().then(async () => {
   // A profile created by an older build keeps the plugin copies it installed
   // back then, without this distribution's patches; refresh them from the
   // packaged installation so the patched behaviour is what actually runs.
-  ensureLinuxDesktopShortcut()
   syncPatchedPlugins({
     dshRoot: app.isPackaged ? join(app.getAppPath(), 'dsh') : join(app.getAppPath(), '.desktop-build', 'development', 'project'),
     home,
