@@ -151,7 +151,11 @@ export abstract class AttachmentStore extends Service {
       const images = content.filter(part => part.type === 'image')
       const [refs, texts] = await Promise.all([
         admitEncodedImages(this, images),
-        Promise.all(images.map(image => reader.recognizeImage(image.data, image.mediaType))),
+        // A reader that hangs or fails must not take the message down with it: the picture is
+        // the user's content, the recognized text is an extra. Windows 7 ships a .NET Framework
+        // reader that can stall on a machine without the runtime, and a rejected admission here
+        // leaves the user unable to send anything at all.
+        Promise.all(images.map(image => reader.recognizeImage(image.data, image.mediaType).catch(() => undefined))),
       ])
       const admitted: AdmittedPromptContentPart[] = []
       let index = 0
