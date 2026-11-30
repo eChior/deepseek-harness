@@ -273,7 +273,9 @@ app.whenReady().then(async () => {
   // back then, without this distribution's patches; refresh them from the
   // packaged installation so the patched behaviour is what actually runs.
   syncPatchedPlugins({
-    dshRoot: app.isPackaged ? join(app.getAppPath(), 'dsh') : join(app.getAppPath(), '.desktop-build', 'development', 'project'),
+    // The two patched plugins are unpacked next to the archive; reading them through the asar
+    // adapter walks Electron's patched fs, which ends in an access violation on Windows 7.
+    dshRoot: app.isPackaged ? join(process.resourcesPath, 'app.asar.unpacked', 'dsh') : join(app.getAppPath(), '.desktop-build', 'development', 'project'),
     home,
     log: (message) => { console.info(message) },
   })
