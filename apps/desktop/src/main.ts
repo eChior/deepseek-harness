@@ -3,7 +3,9 @@ import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
 import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
+import { release } from 'node:os'
 import { join } from 'node:path'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { installBundledReader } from './reader.ts'
@@ -305,15 +307,44 @@ interface RuntimeResources {
   readonly dsh: string
 }
 
+/** Whether this process runs on the Windows 6.x line. */
+function legacyWindows(): boolean {
+  return process.platform === 'win32' && release().startsWith('6.')
+}
+
+/**
+ * Node executable the Host child runs on.
+ *
+ * Electron packs its own Node build. On Windows 7 that build is the unpatched upstream one, which
+ * reaches an access violation whenever it touches native code; the packaged runtime already carries
+ * a Node copy that was built for that system, so a 6.x machine runs the Host on it instead.
+ *
+ * @param development - Whether the application runs from source.
+ * @returns Path to the Node executable, falling back to this process when no bundle is present.
+ */
+function hostNodeExecutable(development: boolean): string {
+  if (!legacyWindows()) return process.execPath
+  const bundled = join(
+    development ? join(app.getAppPath(), '.desktop-build', 'targets', 'win-x64', 'runtime') : join(process.resourcesPath, 'runtime'),
+    'primary-runtime', 'dependencies', 'node', 'bin', 'node.exe',
+  )
+  return existsSync(bundled) ? bundled : process.execPath
+}
+
 function runtimeResources(): RuntimeResources {
   const development = !app.isPackaged
-  const node = process.execPath
+  const node = hostNodeExecutable(development)
   const nodeBin = development ? join(app.getAppPath(), 'scripts', 'node-bin') : join(process.resourcesPath, 'runtime', 'bin')
   const pnpm = (development ? process.env.DSH_DESKTOP_PNPM_ENTRY : undefined)
     ?? (development ? join(app.getAppPath(), 'node_modules', 'pnpm', 'bin', 'pnpm.mjs')
       : join(process.resourcesPath, 'runtime', 'pnpm', 'bin', 'pnpm.mjs'))
+  // A standalone Node cannot read app.asar, so the Windows 7 build unpacks the whole dsh tree and
+  // points here instead of at the archive.
+  const packagedDsh = legacyWindows()
+    ? join(process.resourcesPath, 'app.asar.unpacked', 'dsh')
+    : join(app.getAppPath(), 'dsh')
   const dsh = (development ? process.env.DSH_DESKTOP_DSH_DIR : undefined)
-    ?? (development ? join(app.getAppPath(), '.desktop-build', 'development', 'project') : join(app.getAppPath(), 'dsh'))
+    ?? (development ? join(app.getAppPath(), '.desktop-build', 'development', 'project') : packagedDsh)
   return { node, nodeBin, pnpm, dsh }
 }
 
