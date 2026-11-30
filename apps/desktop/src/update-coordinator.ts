@@ -1,6 +1,7 @@
 /** User-authorized downloads and separate installation of one version-bound Desktop release. */
 
 import { existsSync } from 'node:fs'
+import { release } from 'node:os'
 import type { EventEmitter } from 'node:events'
 import { join } from 'node:path'
 import { app } from 'electron'
@@ -12,6 +13,20 @@ import { DesktopUpdatePreparationError } from './update-error.ts'
 import { resolveReleaseFeed } from './update-source.ts'
 
 const { autoUpdater } = electronUpdater
+
+/**
+ * Feed the running build should read.
+ *
+ * Windows 7 cannot run the .NET 10 pipeline the modern build ships, so that lane publishes its
+ * own `win7-nightly.yml` next to the regular `nightly.yml`. electron-updater resolves the channel
+ * name to `<channel>.yml`, so picking the channel is how a 6.x machine avoids being offered the
+ * Windows 10 installer — a mismatch here overwrites the working build and Electron 44 refuses to
+ * start on that system.
+ */
+export function updateChannel(osRelease: string = release(), platform: string = process.platform): string {
+  const legacy = platform === 'win32' && osRelease.startsWith('6.')
+  return legacy ? 'win7-nightly' : 'nightly'
+}
 
 /**
  * The slice of `electron-updater` this coordinator drives: the flags it sets, the three events it
@@ -103,7 +118,7 @@ export class DesktopUpdateCoordinator {
     }
     this.updater.autoDownload = false
     this.updater.autoInstallOnAppQuit = false
-    this.updater.channel = 'nightly'
+    this.updater.channel = updateChannel()
     this.updater.allowPrerelease = true
     // Selecting a channel can enable downgrade in electron-updater.
     this.updater.allowDowngrade = false
@@ -229,7 +244,7 @@ export class DesktopUpdateCoordinator {
       if (!this.enabled()) throw new Error('desktop update: this application has no packaged update source')
       // The packaged feed points at the public origin; this distribution publishes to its own
       // repository and Gitea serves each release from the tag directory, so re-point first.
-      this.updater.setFeedURL({ provider: 'generic', url: await this.releaseFeed(), channel: 'nightly' })
+      this.updater.setFeedURL({ provider: 'generic', url: await this.releaseFeed(), channel: updateChannel() })
       const result = await this.updater.checkForUpdates()
       if (result === null) throw new Error('desktop update: no check result was returned')
       const version = result.updateInfo.version

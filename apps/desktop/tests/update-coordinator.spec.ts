@@ -12,7 +12,15 @@ vi.mock('electron-updater', () => ({
   default: { autoUpdater: { autoDownload: true, autoInstallOnAppQuit: true } },
 }))
 
-const { DesktopUpdateCoordinator } = await import('../src/update-coordinator.ts')
+const { DesktopUpdateCoordinator, updateChannel } = await import('../src/update-coordinator.ts')
+
+describe('updateChannel', () => {
+  it('reads the 6.x feed on Windows 7 and the regular one elsewhere', () => {
+    expect(updateChannel('6.1.7601', 'win32')).toBe('win7-nightly')
+    expect(updateChannel('10.0.22621', 'win32')).toBe('nightly')
+    expect(updateChannel('6.1.7601', 'linux')).toBe('nightly')
+  })
+})
 
 describe('desktop release metadata', () => {
   it('accepts one exact release identity for Electron and dsh', () => {
