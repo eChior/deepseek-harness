@@ -94,6 +94,8 @@ export function createElectronBuilderConfig(
   let primaryRuntimeDestination
   let dshDestination
   let windowsCode = []
+  // The Windows 7 lane names a prebuilt Electron tree; its reader is a different build.
+  const legacyWindowsBuild = env.DSH_WIN7_ELECTRON_DIST !== undefined && env.DSH_WIN7_ELECTRON_DIST !== ''
   const unpack = ['**/*.{node,dylib,dll,so,exe}', '**/*.so.*', '**/spawn-helper', '**/@vscode/ripgrep-*/bin/rg',
     `**/node_modules/@deepseek-ai/libreoffice-kit-${resolvedPlatform}-${resolvedArch}/**/*`,
     // A spawned interpreter cannot read inside app.asar: the write-back script
@@ -198,10 +200,11 @@ export function createElectronBuilderConfig(
       // intranet gets the same reader as one that has it. The archives are release assets, not
       // repository files — a pack this large does not make it through the proxy — so
       // `scripts/fetch-reader.mjs` collects them before a release build.
-      // Both Windows archives travel with the installer: one build serves Windows 10/11 and
-      // 6.x alike, and the client picks by system version at start-up.
+      // Each Windows lane carries only the reader its machines can run: the 6.x lane needs the
+      // .NET Framework build, the Windows 10/11 lane the .NET 10 one. Shipping both would double
+      // the archive this installer has to carry for a machine that can only use one.
       ...(packagesWindows
-        ? [...readerResources('dsh-ocr-win-x64.zip'), ...readerResources('dsh-ocr-win7-x64.zip')]
+        ? readerResources(legacyWindowsBuild ? 'dsh-ocr-win7-x64.zip' : 'dsh-ocr-win-x64.zip')
         : []),
       ...(packagesLinux ? readerResources('dsh-ocr-linux-arm64.zip') : []),
     ],
