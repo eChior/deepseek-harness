@@ -13,7 +13,7 @@ index e76a5b7..12b7031 100644
  function parseRepositoryInput(input = {}) {
    return parseGitUrl(input);
  }
-@@ -141,6 +145,8 @@
+@@ -140,6 +144,8 @@
    async function read() {
      try {
 +      // A profile that never opened this page has no manager home yet; create it here rather
@@ -22,6 +22,7 @@ index e76a5b7..12b7031 100644
        const homeInfo = await fs.lstat(managerHomePath());
        if (homeInfo.isSymbolicLink() || !homeInfo.isDirectory()) throw failure("\u4ED3\u5E93\u72B6\u6001\u76EE\u5F55\u4E0D\u5B89\u5168");
        const info = await fs.lstat(file);
+       if (info.isSymbolicLink() || !info.isFile() || info.size > STATE_READ_LIMIT) throw failure("\u4ED3\u5E93\u72B6\u6001\u6587\u4EF6\u4E0D\u5B89\u5168");
 @@ -162,7 +166,7 @@ function createRepositoryManager({
        return value;
      } catch (caught) {
