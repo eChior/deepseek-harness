@@ -80,7 +80,7 @@ diff --git a/lib/repository-http.js b/lib/repository-http.js
 new file mode 100644
 --- /dev/null
 +++ b/lib/repository-http.js
-@@ -0,0 +1,129 @@
+@@ -0,0 +1,160 @@
 +/** Read a gitea repository over HTTP, so no git executable is needed.
 + *
 + * The plugin otherwise shells out to `git` for everything: `ls-remote` to probe,
@@ -93,6 +93,8 @@ new file mode 100644
 +
 +import { mkdirSync, writeFileSync } from 'node:fs'
 +import { dirname, join } from 'node:path'
++import http from 'node:http'
++import https from 'node:https'
 +import { gunzipSync } from 'node:zlib'
 +
 +const DEFAULT_TIMEOUT_MS = 9e5
@@ -111,9 +113,38 @@ new file mode 100644
 +  return `${url.origin}/api/v1/repos${path}`
 +}
 +
++/** Minimal HTTP GET returning the pieces the callers need, without undici.
++ *
++ * `fetch` was tried first and crashed the Host process on Windows 7 with an access
++ * violation inside undici's native layer, before any error could be raised. `node:http`
++ * is the layer underneath and behaves the same on every Windows version this ships to.
++ *
++ * @param url absolute http or https address.
++ * @param timeoutMs budget for the whole exchange.
++ * @returns status, JSON reader, and raw-bytes reader.
++ */
++function get(url, timeoutMs) {
++  return new Promise((resolve, reject) => {
++    const client = url.startsWith('https:') ? https.get : http.get
++    const request = client(url, { timeout: timeoutMs }, (response) => {
++      const chunks = []
++      const status = response.statusCode ?? 0
++      response.on('data', (chunk) => chunks.push(chunk))
++      response.on('end', () => resolve({
++        status,
++        ok: status >= 200 && status < 300,
++        json: async () => JSON.parse(Buffer.concat(chunks).toString('utf8')),
++        buffer: async () => Buffer.concat(chunks),
++      }))
++    })
++    request.on('timeout', () => request.destroy(new Error(`request timed out: ${url}`)))
++    request.on('error', reject)
++  })
++}
++
 +/** Ask for JSON with the caller's remaining budget. */
 +async function getJson(url, timeoutMs) {
-+  const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) })
++  const response = await get(url, timeoutMs)
 +  if (response.status === 404) {
 +    const error = new Error(`repository not found: ${url}`)
 +    error.code = 'error.repo.notFound'
@@ -194,13 +225,13 @@ new file mode 100644
 +  const meta = await getJson(base, remaining())
 +  const ref = repo.ref && repo.ref !== 'HEAD' ? repo.ref : meta.default_branch
 +  const branch = await getJson(`${base}/branches/${encodeURIComponent(ref)}`, remaining())
-+  const response = await fetch(`${base}/archive/${encodeURIComponent(ref)}.tar.gz`, { signal: AbortSignal.timeout(remaining()) })
++  const response = await get(`${base}/archive/${encodeURIComponent(ref)}.tar.gz`, remaining())
 +  if (!response.ok) {
 +    const error = new Error(`repository archive failed: ${response.status}`)
 +    error.code = 'error.repo.network'
 +    throw error
 +  }
-+  const archive = Buffer.from(await response.arrayBuffer())
++  const archive = await response.buffer()
 +  if (options.maxBytes !== undefined && archive.length * 4 > options.maxBytes) {
 +    const error = new Error('repository is larger than this profile allows')
 +    error.code = 'error.repo.tooLarge'

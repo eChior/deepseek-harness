@@ -4,7 +4,7 @@ import type { Sharp } from 'sharp'
 import { AttachmentError, requestImageDimensions } from '@deepseek-ai/dsh-attachment'
 import type { ImageMediaType } from '@deepseek-ai/dsh-attachment'
 import { encodeFirstWithinLimit, encodingLadder, isExhaustedEncoding } from './encoding.ts'
-import { detectImage, encodedAlphaIsCompatible } from './image.ts'
+import { detectImage, sharpUnavailable, encodedAlphaIsCompatible } from './image.ts'
 import type { DetectedImage } from './image.ts'
 import { requireSharp } from './sharp.ts'
 
@@ -114,7 +114,14 @@ export async function normalizeImage(
   if (canPassThroughNormalization(detected, data.byteLength, policy)) {
     return { data, mediaType: detected.mediaType, width: detected.width, height: detected.height }
   }
-  const sharp = requireSharp()
+  let sharp: ReturnType<typeof requireSharp>
+  try {
+    sharp = requireSharp()
+  } catch (error) {
+    // Without a decoder there is nothing to re-encode with; keep the bytes admission accepted.
+    if (!sharpUnavailable(error)) throw error
+    return { data, mediaType: detected.mediaType, width: detected.width, height: detected.height }
+  }
   try {
     const { width, height } = initialDimensions(detected, policy)
     const encoded = await encodeFirstWithinLimit(
