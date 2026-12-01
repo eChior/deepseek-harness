@@ -202,6 +202,10 @@ jobs:
       # Windows 10/11 lanes avoid by running this step before they pack.
       - name: Write the knowledge-base configuration
         run: node scripts/write-weknora-config.mjs
+        env:
+          WEKNORA_BASE_URL: ${{ secrets.WEKNORA_BASE_URL }}
+          WEKNORA_API_KEY: ${{ secrets.WEKNORA_API_KEY }}
+          WEKNORA_MASKER_URL: ${{ secrets.WEKNORA_MASKER_URL }}
 
       - name: Package Windows x64
         shell: pwsh
