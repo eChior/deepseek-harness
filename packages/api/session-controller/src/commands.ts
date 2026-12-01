@@ -377,7 +377,10 @@ export class SessionCommandController {
         if (error instanceof AttachmentError) {
           throw new RemoteError('session/attachment-invalid', error.message, { reason: error.code })
         }
-        throw new RemoteError('session/agent-busy', 'prompt rejected', { reason: String(error) })
+        // Carry the cause in the message, not just the detail: the client renders message and
+        // code, so a bare "prompt rejected" hides what actually failed (an unreadable image, a
+        // missing receipt) behind the same text used for a genuinely busy agent.
+        throw new RemoteError('session/agent-busy', `prompt rejected: ${String(error)}`, { reason: String(error) })
       }
       return { accepted: true }
     }

@@ -25,7 +25,7 @@ const ASSETS = [
 
 /** Patches that leave a marker inside a packed dependency, keyed by the package they patch. */
 const PATCH_MARKERS = new Map([
-  ['@michengai/dsh-skills-manager', { marker: 'fs.mkdir(managerHomePath()', file: 'repository-git.js' }],
+  ['@michengai/dsh-skills-manager', { marker: 'fs.mkdir(managerHomePath()', file: 'repositories.js' }],
   ['dsh-weknora-panel', { marker: 'Config: z.object', file: 'index.js' }],
 ])
 
