@@ -198,7 +198,11 @@ export function createElectronBuilderConfig(
       // intranet gets the same reader as one that has it. The archives are release assets, not
       // repository files — a pack this large does not make it through the proxy — so
       // `scripts/fetch-reader.mjs` collects them before a release build.
-      ...(packagesWindows ? readerResources('dsh-ocr-win-x64.zip') : []),
+      // Both Windows archives travel with the installer: one build serves Windows 10/11 and
+      // 6.x alike, and the client picks by system version at start-up.
+      ...(packagesWindows
+        ? [...readerResources('dsh-ocr-win-x64.zip'), ...readerResources('dsh-ocr-win7-x64.zip')]
+        : []),
       ...(packagesLinux ? readerResources('dsh-ocr-linux-arm64.zip') : []),
     ],
     mac: {
