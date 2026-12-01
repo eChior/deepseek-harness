@@ -13,7 +13,7 @@ index e76a5b7..12b7031 100644
  function parseRepositoryInput(input = {}) {
    return parseGitUrl(input);
  }
-@@ -140,6 +144,8 @@
+@@ -140,6 +144,9 @@
    async function read() {
      try {
 +      // A profile that never opened this page has no manager home yet; create it here rather
