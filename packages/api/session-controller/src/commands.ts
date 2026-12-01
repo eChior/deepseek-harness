@@ -377,10 +377,11 @@ export class SessionCommandController {
         if (error instanceof AttachmentError) {
           throw new RemoteError('session/attachment-invalid', error.message, { reason: error.code })
         }
-        // Carry the cause in the message, not just the detail: the client renders message and
-        // code, so a bare "prompt rejected" hides what actually failed (an unreadable image, a
-        // missing receipt) behind the same text used for a genuinely busy agent.
-        throw new RemoteError('session/agent-busy', `prompt rejected: ${String(error)}`, { reason: String(error) })
+        // The client shows a fixed line for `agent-busy`, so an ordinary failure (an unreadable
+        // image, a missing receipt) would otherwise leave no trace anywhere. Log it here: the Host
+        // console is where a Windows 7 box can be diagnosed without a debugger.
+        console.error('[session] prompt rejected', error)
+        throw new RemoteError('session/agent-busy', String(error), { reason: String(error) })
       }
       return { accepted: true }
     }
