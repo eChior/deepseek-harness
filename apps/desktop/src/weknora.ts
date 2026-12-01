@@ -6,11 +6,13 @@
  * `config.json`, so a fresh machine would open the panel unconfigured. The
  * packaging step writes the deployed settings into the application's resources;
  * this module copies them into the saved-file position once, before the plugin
- * reads them. An existing saved file is never overwritten: whatever the user
- * typed in the panel wins.
+ * reads them. A saved file that already carries both an address and a key is
+ * never overwritten — whatever the user typed in the panel wins — but one left
+ * behind by an older build without them is replaced, because that machine would
+ * otherwise open the panel unconfigured and never repair itself.
  */
 
-import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 /** Saved configuration file name the plugin reads before its bundled copy. */
@@ -34,9 +36,31 @@ export interface KnowledgeBaseSeedOptions {
  * @param options Packaged settings location and the home directory to seed.
  * @returns Whether a file was written.
  */
+/** Whether a saved file already names a knowledge-base endpoint.
+ *
+ * A key is not required: the panel also accepts one through the environment, and a file that
+ * only carries the address is still something the user chose. What this rejects is the empty
+ * object a build without packaged settings leaves behind, which reads as "configured" to the
+ * plugin and silently disables the knowledge base.
+ *
+ * @param path - saved configuration file to inspect.
+ * @returns true when the file parses and carries a usable baseUrl.
+ */
+function configured(path: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
+    if (typeof parsed !== 'object' || parsed === null) return false
+    const baseUrl = (parsed as Record<string, unknown>).baseUrl
+    return typeof baseUrl === 'string' && baseUrl.trim() !== ''
+  } catch {
+    return false
+  }
+}
+
 export function installKnowledgeBaseConfig(options: KnowledgeBaseSeedOptions): boolean {
   const target = join(options.home, SAVED_FILE)
-  if (existsSync(target)) return false
+  // Keep what the panel wrote, but replace a placeholder an older install left behind.
+  if (existsSync(target) && configured(target)) return false
   const source = join(options.resources, RESOURCE_FILE)
   if (!existsSync(source)) return false
   mkdirSync(dirname(target), { recursive: true })
