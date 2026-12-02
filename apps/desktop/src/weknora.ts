@@ -18,6 +18,17 @@ import { dirname, join } from 'node:path'
 /** Saved configuration file name the plugin reads before its bundled copy. */
 const SAVED_FILE = 'dsh-weknora-panel.json'
 
+/** Addresses the panel shows before anything is configured.
+ *
+ * Saving the form while it still holds one of these writes a file that looks configured to
+ * both the plugin and `configured` below, which is how a machine ends up permanently pointing
+ * at localhost. They are treated as "not configured" so the packaged settings win instead.
+ */
+const PLACEHOLDERS: ReadonlySet<string> = new Set([
+  'http://localhost:8080/api/v1',
+  'http://127.0.0.1:8080/api/v1',
+])
+
 /** Name of the packaged settings file inside the application's resources. */
 const RESOURCE_FILE = 'weknora.json'
 
@@ -51,7 +62,9 @@ function configured(path: string): boolean {
     const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
     if (typeof parsed !== 'object' || parsed === null) return false
     const baseUrl = (parsed as Record<string, unknown>).baseUrl
-    return typeof baseUrl === 'string' && baseUrl.trim() !== ''
+    if (typeof baseUrl !== 'string') return false
+    const trimmed = baseUrl.trim().replace(/\/+$/u, '')
+    return trimmed !== '' && !PLACEHOLDERS.has(trimmed)
   } catch {
     return false
   }

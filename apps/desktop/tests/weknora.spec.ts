@@ -50,6 +50,20 @@ describe('installKnowledgeBaseConfig', () => {
     expect(readFileSync(join(home, 'dsh-weknora-panel.json'), 'utf8')).toContain('kb.invalid')
   })
 
+  it('replaces the placeholder address the panel saves when the form is empty', () => {
+    const resources = directory()
+    const home = directory()
+    writeFileSync(join(resources, 'weknora.json'), '{"baseUrl":"http://kb.invalid","apiKey":"k"}\n', 'utf8')
+    writeFileSync(
+      join(home, 'dsh-weknora-panel.json'),
+      '{"baseUrl":"http://localhost:8080/api/v1","apiKey":"","maskerUrl":""}\n',
+      'utf8',
+    )
+
+    expect(installKnowledgeBaseConfig({ resources, home })).toBe(true)
+    expect(readFileSync(join(home, 'dsh-weknora-panel.json'), 'utf8')).toContain('kb.invalid')
+  })
+
   it('does nothing when the build shipped no settings', () => {
     const resources = directory()
     const home = directory()
