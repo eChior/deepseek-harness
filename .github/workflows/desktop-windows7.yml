@@ -229,6 +229,9 @@ jobs:
             New-Item -ItemType Directory -Force (Split-Path $destination -Parent) | Out-Null
             Copy-Item -Path $source -Destination $destination -Recurse -Force
             $relativePath = $relative.Replace('\', '/')
+            # Printed so the log itself proves which build travelled into the package.
+            $version = (Get-Content (Join-Path $source 'package.json') -Raw | ConvertFrom-Json).version
+            Write-Host "overlay carries $relativePath@$version"
             $entries += [ordered]@{ path = "node_modules/$relativePath"; source = "files/$relativePath"; replaces = $null }
           }
           $manifest = [ordered]@{ schemaVersion = 1; entries = $entries }

@@ -1,6 +1,6 @@
 /** Launch the Desktop profile through the Web application and report its URL to Electron. */
 
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { inspect } from 'node:util'
 import { loadLayeredEnv, loadProfileDirectory, reportSkippedBundles } from '@deepseek-ai/dsh-app-boot'
@@ -22,9 +22,16 @@ async function main(): Promise<void> {
   // The Host has crashed with an access violation on Windows 7 without writing a single byte to
   // stderr, which leaves nothing to diagnose. These marks are synchronous so the last one always
   // survives, and every one of them swallows its own failure: tracing must never break the boot.
+  let traceDirectory: string | undefined
   const trace = (step: string): void => {
     try {
-      appendFileSync(join(resolveDshHome(), 'logs', 'host-boot.log'), `${new Date().toISOString()} ${step}\n`)
+      // The log directory does not exist on a first run; without creating it every mark would
+      // fail with ENOENT and be swallowed, leaving the crash as opaque as before.
+      if (traceDirectory === undefined) {
+        traceDirectory = join(resolveDshHome(), 'logs')
+        mkdirSync(traceDirectory, { recursive: true })
+      }
+      appendFileSync(join(traceDirectory, 'host-boot.log'), `${new Date().toISOString()} ${step}\n`)
     } catch { /* a boot that cannot write a trace still has to boot */ }
   }
   trace('main:start')
