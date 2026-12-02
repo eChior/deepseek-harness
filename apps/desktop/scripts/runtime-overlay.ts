@@ -16,8 +16,8 @@ import { dump, load } from 'js-yaml'
 interface RuntimeOverlayEntry {
   readonly path: string
   readonly source: string
-  /** SHA-256 the existing file must have; absent means the entry adds a path that must not exist yet. */
-  readonly replaces?: string
+  /** SHA-256 the existing file must have; `null` replaces whatever is there; absent means the entry adds a path that must not exist yet. */
+  readonly replaces?: string | null
 }
 
 /** `manifest.json` at the overlay root. */
@@ -65,7 +65,10 @@ export function applyRuntimeOverlay(overlay: string, runtimeRoot: string): strin
     const source = within(overlay, entry.source, 'source')
     const target = within(runtimeRoot, entry.path, 'path')
     if (!existsSync(source)) throw new Error(`runtime overlay: source ${entry.source} is missing`)
-    if (entry.replaces === undefined) {
+    if (entry.replaces === null) {
+      // The Windows 7 overlay mirrors a community build whose bytes this repository cannot
+      // reproduce, so it replaces by path and leans on `pins` to keep the version fixed.
+    } else if (entry.replaces === undefined) {
       if (existsSync(target)) throw new Error(`runtime overlay: ${entry.path} already exists, but the entry adds a new path`)
     } else {
       if (!existsSync(target) || !statSync(target).isFile()) {

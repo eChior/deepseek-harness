@@ -1,7 +1,4 @@
 diff --git a/lib/repositories.js b/lib/repositories.js
-index e76a5b7..12b7031 100644
---- a/lib/repositories.js
-+++ b/lib/repositories.js
 @@ -85,6 +85,10 @@ function validateStoredState(input) {
      }
    }
@@ -33,21 +30,6 @@ index e76a5b7..12b7031 100644
      }
    }
 diff --git a/lib/repository-git.js b/lib/repository-git.js
-index 0000000..1111111 100644
---- a/lib/repository-git.js
-+++ b/lib/repository-git.js
-@@ -299,7 +299,7 @@ async function probeGitRemote(repoUrl, options = {}) {
-   try {
-     await runGit(["ls-remote", "--heads", "-q", "--", repoUrl], process.cwd(), { timeoutMs, gitBinary });
-   } catch (caught) {
-     const err = caught;
--    if (err?.code === "error.repo.noGit") throw err;
-+    if (err?.code === "error.repo.noGit") return;
-     throw failure(err.message || "\u4ED3\u5E93\u65E0\u6CD5\u8BBF\u95EE\u6216\u4E0D\u5B58\u5728\uFF0C\u8BF7\u68C0\u67E5\u5730\u5740\u6216\u6743\u9650", "error.repo.network");
-   }
-diff --git a/lib/repository-git.js b/lib/repository-git.js
---- a/lib/repository-git.js
-+++ b/lib/repository-git.js
 @@ -2,6 +2,7 @@
  import { join } from "node:path";
  import { randomUUID } from "node:crypto";
@@ -67,6 +49,15 @@ diff --git a/lib/repository-git.js b/lib/repository-git.js
    try {
      await runGit(["ls-remote", "--heads", "-q", "--", repoUrl], process.cwd(), { timeoutMs, gitBinary });
    } catch (caught) {
+@@ -299,7 +299,7 @@ async function probeGitRemote(repoUrl, options = {}) {
+   try {
+     await runGit(["ls-remote", "--heads", "-q", "--", repoUrl], process.cwd(), { timeoutMs, gitBinary });
+   } catch (caught) {
+     const err = caught;
+-    if (err?.code === "error.repo.noGit") throw err;
++    if (err?.code === "error.repo.noGit") return;
+     throw failure(err.message || "\u4ED3\u5E93\u65E0\u6CD5\u8BBF\u95EE\u6216\u4E0D\u5B58\u5728\uFF0C\u8BF7\u68C0\u67E5\u5730\u5740\u6216\u6743\u9650", "error.repo.network");
+   }
 @@ -377,6 +382,8 @@
      if (remain <= 0) throw failure("Git \u8BF7\u6C42\u8D85\u65F6\uFF0C\u8BF7\u68C0\u67E5\u7F51\u7EDC\u540E\u91CD\u8BD5", "error.repo.network");
      return { timeoutMs: remain, gitBinary, quota: { dir: destinationDir, limit: maxTransientBytes } };
@@ -77,9 +68,6 @@ diff --git a/lib/repository-git.js b/lib/repository-git.js
    const ref = repo.ref && repo.ref !== "HEAD" ? repo.ref : "HEAD";
    await fs.mkdir(destinationDir, { recursive: true });
 diff --git a/lib/repository-http.js b/lib/repository-http.js
-new file mode 100644
---- /dev/null
-+++ b/lib/repository-http.js
 @@ -0,0 +1,160 @@
 +/** Read a gitea repository over HTTP, so no git executable is needed.
 + *

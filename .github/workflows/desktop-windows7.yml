@@ -197,6 +197,38 @@ jobs:
             Copy-Item -Destination $resources
           "DSH_WIN7_ELECTRON_DIST=$electron" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "DSH_WIN7_RUNTIME_DIST=$runtime" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      # The published Windows 7 build ships native packages compiled for that system: sharp
+      # 0.35.5 (0.35.6 imports a kernel32 export Windows 7 lacks) and a node-pty linked against
+      # winpty (the ConPTY backend calls CreatePseudoConsole, which starts at Windows 10 1809).
+      # Both crash the Host inside native code, so they are replaced rather than tolerated.
+      - name: Prepare the Windows 7 native overlay
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'win7'
+          $overlay = Join-Path $root 'overlay'
+          $files = Join-Path $overlay 'files'
+          New-Item -ItemType Directory -Force $files | Out-Null
+          $asar = Join-Path $root 'asar'
+          npx --yes @electron/asar extract (Join-Path $root 'pkg\resources\app.asar') $asar
+          $modules = Join-Path $asar 'dsh\node_modules'
+          $pins = [ordered]@{}
+          $entries = @()
+          foreach ($relative in @('@img\sharp-win32-x64', 'node-pty')) {
+            $source = Join-Path $modules $relative
+            if (-not (Test-Path $source)) { throw "the Windows 7 build has no $relative" }
+            $destination = Join-Path $files $relative
+            New-Item -ItemType Directory -Force (Split-Path $destination -Parent) | Out-Null
+            Copy-Item -Path $source -Destination $destination -Recurse -Force
+            $relativePath = $relative.Replace('\', '/')
+            $version = (Get-Content (Join-Path $source 'package.json') -Raw | ConvertFrom-Json).version
+            $pins[$relativePath] = $version
+            $entries += [ordered]@{ path = "node_modules/$relativePath"; source = "files/$relativePath"; replaces = $null }
+          }
+          $manifest = [ordered]@{ schemaVersion = 1; pins = $pins; entries = $entries }
+          $manifest | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $overlay 'manifest.json') -Encoding utf8
+          Get-Content (Join-Path $overlay 'manifest.json')
+          "DSH_WIN7_RUNTIME_OVERLAY=$overlay" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
       # `write-weknora-config.mjs` turns the repository secrets into the settings the first start
       # copies into the user's home. Without it the panel opens unconfigured, which is what the
       # Windows 10/11 lanes avoid by running this step before they pack.

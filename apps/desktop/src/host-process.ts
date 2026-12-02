@@ -1,6 +1,6 @@
 /** Electron Node-mode child lifecycle for the shared Web application. */
 
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
 import type { PlatformSession } from '@deepseek-ai/dsh-deepseek-account'
 import { desktopNodeEnvironment, officeCliEnvironment } from './node-environment.ts'
@@ -299,7 +299,18 @@ export class DesktopHostProcess {
     if (!await exitsWithin(exited, 5_000)) {
       child.kill('SIGKILL')
       if (!await exitsWithin(exited, 5_000)) {
-        throw new Error('dsh desktop host did not exit after SIGKILL')
+        // Windows has no signals: `kill('SIGKILL')` is libuv calling TerminateProcess, which a
+        // process parked inside a native call can outlive long enough for this loop to give up
+        // and leave it in the task manager. taskkill is the same termination issued by the OS.
+        if (process.platform === 'win32' && child.pid !== undefined) {
+          try {
+            execFileSync('taskkill', ['/F', '/PID', String(child.pid)], { stdio: 'ignore' })
+          } catch { /* it exited between the check and the call */ }
+          await exitsWithin(exited, 5_000)
+        }
+        if (child.exitCode === null && child.signalCode === null) {
+          throw new Error('dsh desktop host did not exit after SIGKILL')
+        }
       }
     }
     this.child = undefined
