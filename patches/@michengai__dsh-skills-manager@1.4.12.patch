@@ -1,16 +1,26 @@
 diff --git a/lib/repositories.js b/lib/repositories.js
-@@ -85,6 +85,10 @@ function validateStoredState(input) {
-     }
-   }
- }
+index e76a5b7..55886bf 100644
+--- a/lib/repositories.js
++++ b/lib/repositories.js
+@@ -141,8 +141,26 @@ function createRepositoryManager({
+     const presets = presetRoots ?? await fetchPresetRoots();
+     return selectInstallRecord(records, input, registered, missing, presets);
+   };
 +function seededState() {
-+  const source = parseRepositoryInput({ url: "http://10.151.5.175:3000/ITPublic/dsh-skills", ref: "main", subdirectory: "skills" });
-+  return { version: 1, repositories: [{ ...source, id: hash(JSON.stringify(source)).slice(0, 24), skills: [], commit: null }], installs: [] };
++  return {
++    version: 1,
++    repositories: [
++      {
++        id: "itpublic/dsh-skills",
++        url: "http://10.151.5.175:3000/ITPublic/dsh-skills",
++        ref: "main",
++        subdirectory: "skills",
++        enabled: true,
++      },
++    ],
++    installs: [],
++  };
 +}
- function parseRepositoryInput(input = {}) {
-   return parseGitUrl(input);
- }
-@@ -140,6 +144,9 @@
    async function read() {
      try {
 +      // A profile that never opened this page has no manager home yet; create it here rather
@@ -19,8 +29,7 @@ diff --git a/lib/repositories.js b/lib/repositories.js
        const homeInfo = await fs.lstat(managerHomePath());
        if (homeInfo.isSymbolicLink() || !homeInfo.isDirectory()) throw failure("\u4ED3\u5E93\u72B6\u6001\u76EE\u5F55\u4E0D\u5B89\u5168");
        const info = await fs.lstat(file);
-       if (info.isSymbolicLink() || !info.isFile() || info.size > STATE_READ_LIMIT) throw failure("\u4ED3\u5E93\u72B6\u6001\u6587\u4EF6\u4E0D\u5B89\u5168");
-@@ -162,7 +166,7 @@ function createRepositoryManager({
+@@ -162,7 +180,7 @@ function createRepositoryManager({
        return value;
      } catch (caught) {
        const error = caught;
@@ -30,7 +39,10 @@ diff --git a/lib/repositories.js b/lib/repositories.js
      }
    }
 diff --git a/lib/repository-git.js b/lib/repository-git.js
-@@ -2,6 +2,7 @@
+index 3f5cf33..930e137 100644
+--- a/lib/repository-git.js
++++ b/lib/repository-git.js
+@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
  import { join } from "node:path";
  import { randomUUID } from "node:crypto";
  import { spawn } from "node:child_process";
@@ -38,7 +50,7 @@ diff --git a/lib/repository-git.js b/lib/repository-git.js
  function failure(message, code = "error.repo.invalid", params) {
    return Object.assign(new Error(message), {
      code,
-@@ -296,6 +297,10 @@
+@@ -296,11 +297,15 @@ async function rmWithRetry(target, retries = 10, delay = 50) {
  async function probeGitRemote(repoUrl, options = {}) {
    const timeoutMs = options.timeoutMs ?? 3e4;
    const gitBinary = options.gitBinary || "git";
@@ -49,25 +61,17 @@ diff --git a/lib/repository-git.js b/lib/repository-git.js
    try {
      await runGit(["ls-remote", "--heads", "-q", "--", repoUrl], process.cwd(), { timeoutMs, gitBinary });
    } catch (caught) {
-@@ -299,7 +299,7 @@ async function probeGitRemote(repoUrl, options = {}) {
-   try {
-     await runGit(["ls-remote", "--heads", "-q", "--", repoUrl], process.cwd(), { timeoutMs, gitBinary });
-   } catch (caught) {
      const err = caught;
 -    if (err?.code === "error.repo.noGit") throw err;
 +    if (err?.code === "error.repo.noGit") return;
      throw failure(err.message || "\u4ED3\u5E93\u65E0\u6CD5\u8BBF\u95EE\u6216\u4E0D\u5B58\u5728\uFF0C\u8BF7\u68C0\u67E5\u5730\u5740\u6216\u6743\u9650", "error.repo.network");
    }
-@@ -377,6 +382,8 @@
-     if (remain <= 0) throw failure("Git \u8BF7\u6C42\u8D85\u65F6\uFF0C\u8BF7\u68C0\u67E5\u7F51\u7EDC\u540E\u91CD\u8BD5", "error.repo.network");
-     return { timeoutMs: remain, gitBinary, quota: { dir: destinationDir, limit: maxTransientBytes } };
-   };
-+  const httpResult = await fetchHttpRepository(repo, destinationDir, options);
-+  if (httpResult !== undefined) return httpResult;
-   const repoUrl = repo.url || `https://github.com/${repo.owner}/${repo.name}.git`;
-   const ref = repo.ref && repo.ref !== "HEAD" ? repo.ref : "HEAD";
-   await fs.mkdir(destinationDir, { recursive: true });
-diff --git a/lib/repository-http.js b/lib/repository-http.js
+ }
+diff --git a/edited/lib/repository-http.js b/lib/repository-http.js
+new file mode 100644
+index 0000000..5a524df
+--- /dev/null
++++ b/lib/repository-http.js
 @@ -0,0 +1,160 @@
 +/** Read a gitea repository over HTTP, so no git executable is needed.
 + *
