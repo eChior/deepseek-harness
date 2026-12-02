@@ -211,8 +211,11 @@ jobs:
           New-Item -ItemType Directory -Force $files | Out-Null
           $asar = Join-Path $root 'asar'
           $archive = Join-Path $root 'pkg\resources\app.asar'
-          # PowerShell reads a leading @ as splatting, so the package name must be quoted.
-          npx --yes '@electron/asar' extract $archive $asar
+          # `npx <pkg>` spawns a shim by bare name and fails on this image ("'asar' is not
+          # recognized"), so the tool is installed into a private prefix and run through node.
+          $tool = Join-Path $root 'asar-tool'
+          npm install --no-save --no-audit --no-fund --prefix $tool '@electron/asar@3'
+          node (Join-Path $tool 'node_modules\@electron\asar\bin\asar.js') extract $archive $asar
           $modules = Join-Path $asar 'dsh\node_modules'
           $entries = @()
           # `sharp` travels with its native half: 0.35.6 compiles against a kernel32 export Windows 7
