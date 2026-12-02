@@ -187,7 +187,7 @@
     "dsh-notify-me": "1.25.0",
     "dsh-rewind-plugin": "0.15.3",
     "dshmarket": "1.84.1",
-    "dsh-weknora-panel": "https://codeload.github.com/eChior/dsh-weknora-panel/tar.gz/c834f24345a0e25318f67ea8b5b8c69eafa93d53",
+    "dsh-weknora-panel": "https://codeload.github.com/eChior/dsh-weknora-panel/tar.gz/4793854481b5c21998b70643f159bfe92a8e808f",
     "superpowers-dsh": "0.5.0"
   },
   "peerDependencies": {
