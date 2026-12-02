@@ -210,22 +210,25 @@ jobs:
           $files = Join-Path $overlay 'files'
           New-Item -ItemType Directory -Force $files | Out-Null
           $asar = Join-Path $root 'asar'
-          npx --yes @electron/asar extract (Join-Path $root 'pkg\resources\app.asar') $asar
+          $archive = Join-Path $root 'pkg\resources\app.asar'
+          # PowerShell reads a leading @ as splatting, so the package name must be quoted.
+          npx --yes '@electron/asar' extract $archive $asar
           $modules = Join-Path $asar 'dsh\node_modules'
-          $pins = [ordered]@{}
           $entries = @()
-          foreach ($relative in @('@img\sharp-win32-x64', 'node-pty')) {
+          # `sharp` travels with its native half: 0.35.6 compiles against a kernel32 export Windows 7
+          # lacks, and the JS half must match the native half it loads. Versions stay out of `pins`
+          # because the runtime lockfile already names them and `--frozen-lockfile` would refuse an
+          # override that disagrees; the copy lands after the install, which is the point.
+          foreach ($relative in @('sharp', '@img\sharp-win32-x64', 'node-pty', '@dsh-win7\pty-winpty')) {
             $source = Join-Path $modules $relative
             if (-not (Test-Path $source)) { throw "the Windows 7 build has no $relative" }
             $destination = Join-Path $files $relative
             New-Item -ItemType Directory -Force (Split-Path $destination -Parent) | Out-Null
             Copy-Item -Path $source -Destination $destination -Recurse -Force
             $relativePath = $relative.Replace('\', '/')
-            $version = (Get-Content (Join-Path $source 'package.json') -Raw | ConvertFrom-Json).version
-            $pins[$relativePath] = $version
             $entries += [ordered]@{ path = "node_modules/$relativePath"; source = "files/$relativePath"; replaces = $null }
           }
-          $manifest = [ordered]@{ schemaVersion = 1; pins = $pins; entries = $entries }
+          $manifest = [ordered]@{ schemaVersion = 1; entries = $entries }
           $manifest | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $overlay 'manifest.json') -Encoding utf8
           Get-Content (Join-Path $overlay 'manifest.json')
           "DSH_WIN7_RUNTIME_OVERLAY=$overlay" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
