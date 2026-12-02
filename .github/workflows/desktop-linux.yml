@@ -90,9 +90,12 @@ jobs:
       - name: Install packaging dependencies
         run: |
           set -euo pipefail
-          sudo apt-get update
+          # `Acquire::Languages=none` keeps apt from fetching the Translation files, which the
+          # ports.ubuntu.com mirror serves with a hash that lags its Release file while it syncs;
+          # that mismatch failed this step with exit 100 without affecting any package.
+          sudo apt-get update -o Acquire::Languages=none
           # libfuse2 runs the AppImage; rpm lets electron-builder build the deb payload.
-          sudo apt-get install -y --no-install-recommends libfuse2 rpm build-essential
+          sudo apt-get install -y --no-install-recommends -o Acquire::Languages=none libfuse2 rpm build-essential
 
       - name: Build the WPS-backed Office converter
         run: |
