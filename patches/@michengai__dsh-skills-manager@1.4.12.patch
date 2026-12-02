@@ -1,18 +1,29 @@
 diff --git a/lib/repositories.js b/lib/repositories.js
-index e76a5b7..3ee9333 100644
+index e76a5b7..771f258 100644
 --- a/lib/repositories.js
 +++ b/lib/repositories.js
-@@ -141,8 +141,19 @@ function createRepositoryManager({
+@@ -141,8 +141,30 @@ function createRepositoryManager({
      const presets = presetRoots ?? await fetchPresetRoots();
      return selectInstallRecord(records, input, registered, missing, presets);
    };
 +function seededState() {
-+  // An empty state, exactly what the plugin itself returns when the file is absent. Seeding a
-+  // repository here looked friendlier but crashed the page: every stored repository is served
-+  // with a runtime-populated skill list, so one written by hand reached the renderer without
-+  // it and threw on `.map`. The address is still typed once, and the HTTP transport added by
-+  // this patch is what makes it work without git installed.
-+  return { version: 1, repositories: [], installs: [] };
++  // The deployment's own repository, so the discovery page is useful on a fresh install.
++  // `skills` is filled at runtime by the list pass, but the renderer maps it unconditionally,
++  // so a stored repository has to carry the empty array; `read` below repairs older files.
++  return {
++    version: 1,
++    repositories: [
++      {
++        id: "itpublic/dsh-skills",
++        url: "http://10.151.5.175:3000/ITPublic/dsh-skills",
++        ref: "main",
++        subdirectory: "skills",
++        enabled: true,
++        skills: [],
++      },
++    ],
++    installs: [],
++  };
 +}
    async function read() {
      try {
@@ -22,7 +33,15 @@ index e76a5b7..3ee9333 100644
        const homeInfo = await fs.lstat(managerHomePath());
        if (homeInfo.isSymbolicLink() || !homeInfo.isDirectory()) throw failure("\u4ED3\u5E93\u72B6\u6001\u76EE\u5F55\u4E0D\u5B89\u5168");
        const info = await fs.lstat(file);
-@@ -162,7 +173,7 @@ function createRepositoryManager({
+@@ -150,6 +172,7 @@ function createRepositoryManager({
+       const value = JSON.parse(await fs.readFile(file, "utf8"));
+       validateStoredState(value);
+       for (const repo of value.repositories) {
++        if (!Array.isArray(repo.skills)) repo.skills = [];
+         if (repo.url) {
+           try {
+             const fresh = parseRepositoryInput({ url: repo.url, ref: repo.ref, subdirectory: repo.subdirectory });
+@@ -162,7 +185,7 @@ function createRepositoryManager({
        return value;
      } catch (caught) {
        const error = caught;
