@@ -326,9 +326,21 @@ function legacyWindows(): boolean {
  */
 function dshInstallRoot(): string {
   if (!app.isPackaged) return join(app.getAppPath(), '.desktop-build', 'development', 'project')
-  const unpacked = join(process.resourcesPath, 'app.asar.unpacked', 'dsh')
-  if (legacyWindows() && existsSync(join(unpacked, 'package.json'))) return unpacked
-  return join(app.getAppPath(), 'dsh')
+  // The Host's entry names `node_modules`, so that is the mark worth checking in either place:
+  // a lane that unpacked only the native files leaves the tree behind and the standalone
+  // interpreter would still be handed an app.asar path it cannot read.
+  const candidates = [
+    join(process.resourcesPath, 'dsh'),
+    join(process.resourcesPath, 'app.asar.unpacked', 'dsh'),
+  ]
+  for (const candidate of candidates) {
+    if (!legacyWindows() || !existsSync(join(candidate, 'node_modules'))) continue
+    console.info(`[desktop] dsh root: ${candidate} (real files for the standalone interpreter)`)
+    return candidate
+  }
+  const inner = join(app.getAppPath(), 'dsh')
+  if (legacyWindows()) console.info(`[desktop] dsh root: ${inner} (no real tree, the Host will not start)`)
+  return inner
 }
 
 function runtimeResources(): RuntimeResources {
