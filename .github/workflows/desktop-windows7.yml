@@ -224,8 +224,10 @@ jobs:
           # koffi's trampolines and sherpa's onnx runtime just as surely as from sharp's decoder.
           # Versions stay out of `pins` because the runtime lockfile already names them and
           # `--frozen-lockfile` would refuse an override that disagrees; the copy lands after the
-          # install, which is the point.
-          foreach ($relative in @(
+          # install, which is the point. Every depth is walked because a package the hoister could
+          # not lift keeps its own copy: `@deepseek-ai/dsh-desktop-host` carries its own koffi, and
+          # replacing only the top level would leave the Host loading the official binary.
+          $relativePaths = @(
             'sharp',
             '@img\sharp-win32-x64',
             '@vscode\ripgrep-win32-x64',
@@ -236,17 +238,24 @@ jobs:
             '@koromix\koffi-win32-x64',
             '@deepseek-ai\libreoffice-kit',
             '@deepseek-ai\libreoffice-kit-win32-x64'
-          )) {
-            $source = Join-Path $modules $relative
-            if (-not (Test-Path $source)) { throw "the Windows 7 build has no $relative" }
-            $destination = Join-Path $files $relative
-            New-Item -ItemType Directory -Force (Split-Path $destination -Parent) | Out-Null
-            Copy-Item -Path $source -Destination $destination -Recurse -Force
-            $relativePath = $relative.Replace('\', '/')
-            # Printed so the log itself proves which build travelled into the package.
-            $version = (Get-Content (Join-Path $source 'package.json') -Raw | ConvertFrom-Json).version
-            Write-Host "overlay carries $relativePath@$version"
-            $entries += [ordered]@{ path = "node_modules/$relativePath"; source = "files/$relativePath"; replaces = $null }
+          )
+          $entries = @()
+          foreach ($relative in $relativePaths) {
+            $leaf = Split-Path $relative -Leaf
+            $suffix = 'node_modules\' + $relative
+            $found = Get-ChildItem -Path $modules -Recurse -Directory -Filter $leaf -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName.EndsWith($suffix, [StringComparison]::OrdinalIgnoreCase) }
+            if (@($found).Count -eq 0) { throw "the Windows 7 build has no $relative" }
+            foreach ($source in @($found)) {
+              $sourceRelative = $source.FullName.Substring($modules.Length + 1).Replace('\', '/')
+              $destination = Join-Path $files $sourceRelative
+              New-Item -ItemType Directory -Force (Split-Path $destination -Parent) | Out-Null
+              Copy-Item -Path $source.FullName -Destination $destination -Recurse -Force
+              # Printed so the log itself proves which build travelled into the package.
+              $version = (Get-Content (Join-Path $source.FullName 'package.json') -Raw | ConvertFrom-Json).version
+              Write-Host "overlay carries $sourceRelative@$version"
+              $entries += [ordered]@{ path = "node_modules/$sourceRelative"; source = "files/$sourceRelative"; replaces = $null }
+            }
           }
           $manifest = [ordered]@{ schemaVersion = 1; entries = $entries }
           $manifest | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $overlay 'manifest.json') -Encoding utf8
