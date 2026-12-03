@@ -3,8 +3,10 @@ import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
 import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { release } from 'node:os'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { installBundledReader } from './reader.ts'
 import { installKnowledgeBaseConfig } from './weknora.ts'
@@ -273,7 +275,7 @@ app.whenReady().then(async () => {
   // back then, without this distribution's patches; refresh them from the
   // packaged installation so the patched behaviour is what actually runs.
   syncPatchedPlugins({
-    dshRoot: app.isPackaged ? join(app.getAppPath(), 'dsh') : join(app.getAppPath(), '.desktop-build', 'development', 'project'),
+    dshRoot: dshInstallRoot(),
     home,
     log: (message) => { console.info(message) },
   })
@@ -305,15 +307,42 @@ interface RuntimeResources {
   readonly dsh: string
 }
 
+/**
+ * Whether this machine is an older Windows, where nothing but the compiled-for-it interpreter
+ * may run the Host: Electron's embedded Node is a Windows 10 build, and on 6.x it ends the
+ * process with an access violation a few seconds into a session (faulting module is the exe).
+ */
+function legacyWindows(): boolean {
+  return process.platform === 'win32' && release().startsWith('6.')
+}
+
+/**
+ * Directory holding the packaged dsh installation the Host loads its bundles from.
+ *
+ * On an older Windows the Host runs on a standalone interpreter, and a standalone interpreter
+ * cannot read inside app.asar — the archive is an Electron file-system shim, not a real one.
+ * The build unpacks `dsh/**` on that lane, so the unpacked tree is what such a Host gets.
+ * @returns Absolute path of the dsh installation root.
+ */
+function dshInstallRoot(): string {
+  if (!app.isPackaged) return join(app.getAppPath(), '.desktop-build', 'development', 'project')
+  const unpacked = join(process.resourcesPath, 'app.asar.unpacked', 'dsh')
+  if (legacyWindows() && existsSync(join(unpacked, 'package.json'))) return unpacked
+  return join(app.getAppPath(), 'dsh')
+}
+
 function runtimeResources(): RuntimeResources {
   const development = !app.isPackaged
-  const node = process.execPath
+  // The Windows 7 lane ships an interpreter compiled against that system's kernel32; the
+  // Electron binary next to it is the same build, but its embedded Node is not.
+  const legacyNode = join(process.resourcesPath, 'runtime', 'primary-runtime', 'dependencies', 'node', 'bin', 'node.exe')
+  const node = !development && legacyWindows() && existsSync(legacyNode) ? legacyNode : process.execPath
   const nodeBin = development ? join(app.getAppPath(), 'scripts', 'node-bin') : join(process.resourcesPath, 'runtime', 'bin')
   const pnpm = (development ? process.env.DSH_DESKTOP_PNPM_ENTRY : undefined)
     ?? (development ? join(app.getAppPath(), 'node_modules', 'pnpm', 'bin', 'pnpm.mjs')
       : join(process.resourcesPath, 'runtime', 'pnpm', 'bin', 'pnpm.mjs'))
   const dsh = (development ? process.env.DSH_DESKTOP_DSH_DIR : undefined)
-    ?? (development ? join(app.getAppPath(), '.desktop-build', 'development', 'project') : join(app.getAppPath(), 'dsh'))
+    ?? dshInstallRoot()
   return { node, nodeBin, pnpm, dsh }
 }
 
