@@ -172,19 +172,13 @@ export function createElectronBuilderConfig(
       'lib/preload-welcome.cjs',
       'renderer/**/*',
       'package.json',
-      // On the Windows 7 lane the installation travels as extraResources instead: the Host runs
-      // on a standalone interpreter, which has no app.asar file-system shim, so the tree has to
-      // be real files beside the archive rather than entries unpacked out of it.
-      ...(legacyWindowsBuild ? [] : [
-        { from: buildPaths.dsh, to: 'dsh', filter: ['**/*'] },
-        // electron-builder excludes a source directory's root node_modules.
-        { from: join(buildPaths.dsh, 'node_modules'), to: 'dsh/node_modules', filter: ['**/*'] },
-      ]),
+      { from: buildPaths.dsh, to: 'dsh', filter: ['**/*'] },
+      // electron-builder excludes a source directory's root node_modules.
+      { from: join(buildPaths.dsh, 'node_modules'), to: 'dsh/node_modules', filter: ['**/*'] },
     ],
     asarUnpack: unpack,
     extraResources: [
       { from: buildPaths.runtime, to: 'runtime' },
-      ...(legacyWindowsBuild ? [{ from: buildPaths.dsh, to: 'dsh', filter: ['**/*'] }] : []),
       // Deployed knowledge-base settings the first start copies into the user's home;
       // the plugin's public package ships none of its own.
       ...(existsSync(fileURLToPath(new URL('../resources/weknora.json', import.meta.url)))
