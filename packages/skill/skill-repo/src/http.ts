@@ -1,6 +1,7 @@
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { release } from 'node:os'
+import { brotliDecompressSync, gunzipSync, inflateSync } from 'node:zlib'
 
 /**
  * What a caller may ask of an outbound request. The shape mirrors the subset of
@@ -85,6 +86,22 @@ async function requestOverNode(url: string, options: HttpOptions): Promise<HttpR
   throw new Error(`request for ${url} exceeded ${String(REDIRECT_LIMIT)} redirects`)
 }
 
+/**
+ * `fetch` transparently inflates compressed responses; `node:http` hands back the
+ * bytes as they arrived. A gitea archive is served with `content-encoding: gzip`,
+ * so decoding here is what keeps the two transports interchangeable.
+ * @param body - the bytes exactly as the server sent them.
+ * @param encoding - the response's `content-encoding` header, when present.
+ * @returns the inflated body, or the original bytes for an unknown encoding.
+ */
+function decode(body: Buffer, encoding: string | undefined): Buffer {
+  if (encoding === undefined || encoding === 'identity') return body
+  if (encoding === 'gzip') return gunzipSync(body)
+  if (encoding === 'deflate') return inflateSync(body)
+  if (encoding === 'br') return brotliDecompressSync(body)
+  return body
+}
+
 interface NodeOutcome {
   readonly status: number
   readonly location: string | undefined
@@ -107,7 +124,7 @@ function once(url: string, options: HttpOptions): Promise<NodeOutcome> {
         resolve({
           status: response.statusCode ?? 0,
           location: typeof location === 'string' ? location : undefined,
-          body: Buffer.concat(chunks),
+          body: decode(Buffer.concat(chunks), response.headers['content-encoding']),
         })
       })
     })
