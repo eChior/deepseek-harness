@@ -1,3 +1,4 @@
+import { request } from './http.ts'
 /**
  * Fetch and unpack the branch archive of the skills repository.
  *
@@ -133,11 +134,11 @@ export function readArchive(tar: Buffer, stripComponents: number): ArchiveEntry[
  * @throws If the host refuses the request, the body is empty, or the archive is over the size limit.
  */
 export async function downloadArchive(url: string, timeoutMs: number): Promise<Buffer> {
-  const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(timeoutMs) })
+  const response = await request(url, { timeoutMs })
   if (!response.ok) {
     throw new Error(`archive request for ${url} failed with ${String(response.status)}`)
   }
-  const bytes = Buffer.from(await response.arrayBuffer())
+  const bytes = Buffer.from(await response.bytes())
   if (bytes.byteLength > MAX_ARCHIVE_BYTES) {
     throw new Error(`archive at ${url} is ${String(bytes.byteLength)} bytes, over the ${String(MAX_ARCHIVE_BYTES)} byte limit`)
   }
@@ -184,7 +185,7 @@ export async function branchRevision(remote: string, branch: string, timeoutMs: 
   if (coordinates === undefined) return null
   const url = `${coordinates.api}/api/v1/repos/${coordinates.repository}/branches/${encodeURIComponent(branch)}`
   try {
-    const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(timeoutMs) })
+    const response = await request(url, { timeoutMs })
     if (!response.ok) return null
     return revisionId(await response.json())
   } catch {

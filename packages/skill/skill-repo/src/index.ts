@@ -1,3 +1,4 @@
+import { legacyWindows } from './http.ts'
 /**
  * Mirror a git-hosted skill repository into the DSH home on startup.
  *
@@ -254,7 +255,9 @@ export class SkillRepository extends Service {
     })
     if (this.config.enabled) {
       ctx.effect(() => {
-        void this.sync()
+        // Windows 7 cannot host the native half of `fetch`; syncing here would kill the
+        // process before the window opens. The page still syncs on demand.
+        if (!legacyWindows()) void this.sync()
         return () => {}
       }, 'skill-repo: mirror the skills repository on startup')
     }

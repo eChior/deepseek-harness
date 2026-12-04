@@ -1,3 +1,4 @@
+import { request } from './http.ts'
 /**
  * Publishing one local skill into the git-hosted skill repository through the
  * host's contents API. Every file arrives as its own commit, and a path that
@@ -136,7 +137,7 @@ async function readPublishedFile(options: {
 }): Promise<Uint8Array | undefined> {
   const { target, token, branch, path } = options
   const url = `${target.api}/repos/${target.owner}/${target.repo}/contents/${encodePath(path)}?ref=${encodeURIComponent(branch)}`
-  const response = await fetch(url, { headers: { authorization: `token ${token}` } })
+  const response = await request(url, { headers: { authorization: `token ${token}` } })
   if (response.status === 404) return undefined
   if (!response.ok) throw new Error(`gitea: reading ${path} failed with ${String(response.status)}`)
   const entry = await response.json() as ContentsEntry
@@ -169,7 +170,7 @@ async function writePublishedFile(options: {
     branch,
   }
   if (sha !== undefined) payload['sha'] = sha
-  const response = await fetch(url, {
+  const response = await request(url, {
     method: sha === undefined ? 'POST' : 'PUT',
     headers: { authorization: `token ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify(payload),
@@ -258,7 +259,7 @@ async function readPublishedSha(options: {
 }): Promise<string | undefined> {
   const { target, token, branch, path } = options
   const url = `${target.api}/repos/${target.owner}/${target.repo}/contents/${encodePath(path)}?ref=${encodeURIComponent(branch)}`
-  const response = await fetch(url, { headers: { authorization: `token ${token}` } })
+  const response = await request(url, { headers: { authorization: `token ${token}` } })
   if (response.status === 404) return undefined
   if (!response.ok) throw new Error(`gitea: reading ${path} failed with ${String(response.status)}`)
   const entry = await response.json() as ContentsEntry
@@ -278,7 +279,7 @@ export async function readRepositoryTree(options: {
 }): Promise<readonly RemoteFile[]> {
   const { target, token, branch } = options
   const url = `${target.api}/repos/${target.owner}/${target.repo}/git/trees/${encodeURIComponent(branch)}?recursive=true&per_page=1000`
-  const response = await fetch(url, { headers: { authorization: `token ${token}` } })
+  const response = await request(url, { headers: { authorization: `token ${token}` } })
   if (response.status === 404) return []
   if (!response.ok) throw new Error(`gitea: reading the tree failed with ${String(response.status)}`)
   const payload = await response.json() as { tree?: readonly { path?: unknown; sha?: unknown; type?: unknown }[] }
@@ -503,7 +504,7 @@ export async function deleteSkillFiles(options: {
   for (const file of files) {
     const path = `${directory}/${file.path}`
     const url = `${target.api}/repos/${target.owner}/${target.repo}/contents/${encodePath(path)}`
-    const response = await fetch(url, {
+    const response = await request(url, {
       method: 'DELETE',
       headers: { authorization: `token ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify({ sha: file.sha, message, branch }),
