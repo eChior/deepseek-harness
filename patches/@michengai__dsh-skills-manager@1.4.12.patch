@@ -39,7 +39,7 @@ index e76a5b7..6409ef6 100644
      } catch (caught) {
        const error = caught;
 -      if (error.code === "ENOENT") return { version: 1, repositories: [], installs: [] };
-+      if (error.code === "ENOENT") return { version: 1, repositories: [], installs: [] };
++      if (error.code === "ENOENT") return seededState();
        throw failure("\u4ED3\u5E93\u72B6\u6001\u6587\u4EF6\u635F\u574F\u6216\u65E0\u6CD5\u8BFB\u53D6\uFF0C\u8BF7\u4FDD\u7559\u6587\u4EF6\u5E76\u4FEE\u590D\u540E\u91CD\u8BD5", "error.repo.state");
      }
    }
@@ -100,10 +100,9 @@ index 3f5cf33..9a30b6f 100644
    const timeoutMs = options.timeoutMs ?? 9e5;
 diff --git a/edited/lib/repository-http.js b/lib/repository-http.js
 new file mode 100644
-index 0000000..5a524df
 --- /dev/null
 +++ b/lib/repository-http.js
-@@ -0,0 +1,160 @@
+@@ -0,0 +1,224 @@
 +/** Read a gitea repository over HTTP, so no git executable is needed.
 + *
 + * The plugin otherwise shells out to `git` for everything: `ls-remote` to probe,
@@ -146,7 +145,71 @@ index 0000000..5a524df
 + * @param timeoutMs budget for the whole exchange.
 + * @returns status, JSON reader, and raw-bytes reader.
 + */
-+function get(url, timeoutMs) {
++const FETCH_HELPER = [
++  "'use strict';",
++  "const http = require('node:http');",
++  "const https = require('node:https');",
++  "const fs = require('node:fs');",
++  "function get(url, depth) {",
++  "  return new Promise((resolve, reject) => {",
++  "    const client = url.startsWith('https:') ? https : http;",
++  "    const request = client.get(url, { timeout: 60000 }, (response) => {",
++  "      const status = response.statusCode || 0;",
++  "      if (status >= 300 && status < 400 && response.headers.location && depth < 5) {",
++  "        response.resume();",
++  "        resolve(get(new URL(response.headers.location, url).toString(), depth + 1));",
++  "        return;",
++  "      }",
++  "      const chunks = [];",
++  "      response.on('data', (chunk) => chunks.push(chunk));",
++  "      response.on('end', () => resolve({ status, body: Buffer.concat(chunks) }));",
++  "    });",
++  "    request.on('timeout', () => request.destroy(new Error('timeout')));",
++  "    request.on('error', reject);",
++  "  });",
++  "}",
++  "get(process.argv[2], 0).then((result) => {",
++  "  if (result.status < 200 || result.status >= 300) { console.log('status', result.status); process.exit(2); }",
++  "  fs.writeFileSync(process.argv[3], result.body);",
++  "  console.log('bytes', result.body.length);",
++  "}).catch((error) => { console.log('err', error.message); process.exit(1); });",
++].join('\n');
++function helperNode() {
++  const configured = process.env.DSH_SKILLS_FETCH_NODE;
++  if (configured) return configured;
++  return '';
++}
++async function get(url, timeoutMs) {
++  const os = await import('node:os');
++  const fs = await import('node:fs');
++  const path = await import('node:path');
++  if (os.release().startsWith('6.')) {
++    let node = helperNode();
++    if (!node) {
++      const root = path.dirname(process.execPath);
++      const candidates = [
++        path.join(root, 'resources', 'runtime', 'primary-runtime', 'dependencies', 'node', 'bin', 'node.exe'),
++        path.join(root, 'resources', 'runtime', 'primary-runtime', 'dependencies', 'node', 'node.exe'),
++      ];
++      node = candidates.find((candidate) => fs.existsSync(candidate)) || '';
++    }
++    if (node && fs.existsSync(node)) {
++      const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-skills-'));
++      const script = path.join(directory, 'fetch.cjs');
++      const target = path.join(directory, 'archive.zip');
++      fs.writeFileSync(script, FETCH_HELPER);
++      const { spawnSync } = await import('node:child_process');
++      const result = spawnSync(node, [script, url, target], { timeout: timeoutMs, windowsHide: true, encoding: 'utf8' });
++      if (result.error || result.status !== 0) {
++        throw new Error('fetch helper failed: ' + (result.error ? result.error.message : String(result.stderr || result.status)));
++      }
++      const body = fs.readFileSync(target);
++      return { status: 200, ok: true, json: async () => JSON.parse(body.toString('utf8')), buffer: async () => body };
++    }
++  }
++  return getInProcess(url, timeoutMs);
++}
++function getInProcess(url, timeoutMs) {
 +  return new Promise((resolve, reject) => {
 +    const client = url.startsWith('https:') ? https.get : http.get
 +    const request = client(url, { timeout: timeoutMs }, (response) => {
