@@ -227,23 +227,14 @@ jobs:
           # install, which is the point. Every depth is walked because a package the hoister could
           # not lift keeps its own copy: `@deepseek-ai/dsh-desktop-host` carries its own koffi, and
           # replacing only the top level would leave the Host loading the official binary.
-          # The JavaScript half travels with its native half. A package whose JS stays at the
-          # published version while its .node comes from the Windows 7 build loads a binary it was
-          # not written for: sharp reads its decoder through a version-checked contract, and the
-          # require-builtin addon resolves V8 internals by address, so a mismatch there is an
-          # access violation rather than an exception.
           $relativePaths = @(
             'sharp',
             '@img\sharp-win32-x64',
-            '@vscode\ripgrep',
             '@vscode\ripgrep-win32-x64',
             'node-pty',
             '@dsh-win7\pty-winpty',
-            'sherpa-onnx-node',
             'sherpa-onnx-win-x64',
-            'node-addon-require-builtin',
             'node-addon-require-builtin-win32-x64-msvc',
-            'koffi',
             '@koromix\koffi-win32-x64',
             '@deepseek-ai\libreoffice-kit',
             '@deepseek-ai\libreoffice-kit-win32-x64'
