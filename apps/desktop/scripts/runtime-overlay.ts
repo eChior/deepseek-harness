@@ -8,7 +8,7 @@
  */
 
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { dump, load } from 'js-yaml'
 
@@ -79,6 +79,10 @@ export function applyRuntimeOverlay(overlay: string, runtimeRoot: string): strin
         throw new Error(`runtime overlay: ${entry.path} has SHA-256 ${actual}, expected ${entry.replaces}; rebuild the overlay for this dependency version`)
       }
     }
+    // A directory is replaced as a whole: `cpSync` writes over what it finds, so a package that
+    // shipped 0.35.6 and then ships 0.35.5 keeps both `.node` files and the loader may pick the
+    // one the JavaScript half no longer expects. Removing first makes the copy authoritative.
+    if (existsSync(target)) rmSync(target, { recursive: true, force: true })
     cpSync(source, target, { recursive: true, force: true })
     written.push(entry.path)
   }
