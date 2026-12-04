@@ -198,10 +198,17 @@ jobs:
           "DSH_WIN7_ELECTRON_DIST=$electron" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "DSH_WIN7_RUNTIME_DIST=$runtime" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
-      # The published Windows 7 build ships native packages compiled for that system: sharp
-      # 0.35.5 (0.35.6 imports a kernel32 export Windows 7 lacks) and a node-pty linked against
-      # winpty (the ConPTY backend calls CreatePseudoConsole, which starts at Windows 10 1809).
-      # Both crash the Host inside native code, so they are replaced rather than tolerated.
+      # The published Windows 7 build ships native packages compiled for that system: a node-pty
+      # linked against winpty (the ConPTY backend calls CreatePseudoConsole, which starts at
+      # Windows 10 1809) and native halves for ripgrep, sherpa, koffi and libreoffice-kit.
+      #
+      # sharp is deliberately NOT carried. Its 0.35.5 build loads on Windows 7 — the WER report
+      # shows sharp-win32-x64-0.35.5.node, libvips-42.dll, dshw7.dll and libvips-cpp-8.18.7.dll
+      # all mapped — and then accesses an address it should not, which is a process-level
+      # 0xC0000005 no try/catch can see. Leaving the published 0.35.3 in place instead makes the
+      # loader fail with ERR_DLOPEN_FAILED, and attachment-local already treats that as "no
+      # decoder" (sharpUnavailable): the bytes are stored untouched and the picture still goes
+      # through. A crash-free picture path beats a decoding one.
       - name: Prepare the Windows 7 native overlay
         shell: pwsh
         run: |
@@ -233,8 +240,6 @@ jobs:
           # require-builtin addon resolves V8 internals by address, so a mismatch there is an
           # access violation rather than an exception.
           $relativePaths = @(
-            'sharp',
-            '@img\sharp-win32-x64',
             '@vscode\ripgrep',
             '@vscode\ripgrep-win32-x64',
             'node-pty',
