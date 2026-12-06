@@ -537,8 +537,11 @@ export class SkillRepository extends Service {
     this.current = { ...this.current, state: 'syncing', detail: null }
     const staging = `${directory}${STAGING_SUFFIX}`
     try {
+      this.ctx.logger.info(`skill-repo: downloading ${archiveUrl(this.config.url, this.config.branch)}`)
       const tar = await downloadArchive(archiveUrl(this.config.url, this.config.branch), this.config.timeoutMs)
+      this.ctx.logger.info(`skill-repo: archive is ${String(tar.byteLength)} bytes`)
       const entries = readArchive(tar, ARCHIVE_ROOT_COMPONENTS)
+      this.ctx.logger.info(`skill-repo: archive carries ${String(entries.length)} entries`)
       await rm(staging, { recursive: true, force: true })
       await writeArchive(entries, staging)
       await mkdir(dirname(directory), { recursive: true })
@@ -547,6 +550,7 @@ export class SkillRepository extends Service {
       await rm(directory, { recursive: true, force: true })
       await rename(staging, directory)
       const published = await this.publish(this.current.skillsDirectory)
+      this.ctx.logger.info(`skill-repo: wrote the mirror, asking for the branch revision`)
       const revision = await branchRevision(this.config.url, this.config.branch, this.config.timeoutMs)
       this.current = { ...this.current, state: 'ready', revision, source: 'remote', detail: null }
       this.ctx.logger.info(`skill-repo: ${this.config.url} at ${revision ?? 'an unreported revision'}; published ${String(published.length)} skill(s) to ${this.current.publishDirectory}`)
