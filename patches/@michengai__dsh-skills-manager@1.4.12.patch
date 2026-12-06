@@ -1,8 +1,8 @@
 diff --git a/lib/repositories.js b/lib/repositories.js
-index e76a5b7..6409ef6 100644
+index e76a5b7..d93f6ba 100644
 --- a/lib/repositories.js
 +++ b/lib/repositories.js
-@@ -141,8 +141,23 @@ function createRepositoryManager({
+@@ -141,6 +141,18 @@ function createRepositoryManager({
      const presets = presetRoots ?? await fetchPresetRoots();
      return selectInstallRecord(records, input, registered, missing, presets);
    };
@@ -20,13 +20,8 @@ index e76a5b7..6409ef6 100644
 +}
    async function read() {
      try {
-+      // A profile that never opened this page has no manager home yet; create it here rather
-+      // than reporting ENOENT for a directory this page is about to create anyway.
-+      await fs.mkdir(managerHomePath(), { recursive: true });
        const homeInfo = await fs.lstat(managerHomePath());
-       if (homeInfo.isSymbolicLink() || !homeInfo.isDirectory()) throw failure("\u4ED3\u5E93\u72B6\u6001\u76EE\u5F55\u4E0D\u5B89\u5168");
-       const info = await fs.lstat(file);
-@@ -150,6 +165,7 @@ function createRepositoryManager({
+@@ -150,6 +162,7 @@ function createRepositoryManager({
        const value = JSON.parse(await fs.readFile(file, "utf8"));
        validateStoredState(value);
        for (const repo of value.repositories) {
@@ -34,7 +29,7 @@ index e76a5b7..6409ef6 100644
          if (repo.url) {
            try {
              const fresh = parseRepositoryInput({ url: repo.url, ref: repo.ref, subdirectory: repo.subdirectory });
-@@ -162,7 +178,7 @@ function createRepositoryManager({
+@@ -162,7 +175,7 @@ function createRepositoryManager({
        return value;
      } catch (caught) {
        const error = caught;
@@ -100,9 +95,10 @@ index 3f5cf33..9a30b6f 100644
    const timeoutMs = options.timeoutMs ?? 9e5;
 diff --git a/edited/lib/repository-http.js b/lib/repository-http.js
 new file mode 100644
+index 0000000..5a524df
 --- /dev/null
 +++ b/lib/repository-http.js
-@@ -0,0 +1,226 @@
+@@ -0,0 +1,160 @@
 +/** Read a gitea repository over HTTP, so no git executable is needed.
 + *
 + * The plugin otherwise shells out to `git` for everything: `ls-remote` to probe,
@@ -145,73 +141,7 @@ new file mode 100644
 + * @param timeoutMs budget for the whole exchange.
 + * @returns status, JSON reader, and raw-bytes reader.
 + */
-+const FETCH_HELPER = [
-+  "'use strict';",
-+  "const http = require('node:http');",
-+  "const https = require('node:https');",
-+  "const fs = require('node:fs');",
-+  "function get(url, depth) {",
-+  "  return new Promise((resolve, reject) => {",
-+  "    const client = url.startsWith('https:') ? https : http;",
-+  "    const request = client.get(url, { timeout: 60000 }, (response) => {",
-+  "      const status = response.statusCode || 0;",
-+  "      if (status >= 300 && status < 400 && response.headers.location && depth < 5) {",
-+  "        response.resume();",
-+  "        resolve(get(new URL(response.headers.location, url).toString(), depth + 1));",
-+  "        return;",
-+  "      }",
-+  "      const chunks = [];",
-+  "      response.on('data', (chunk) => chunks.push(chunk));",
-+  "      response.on('end', () => resolve({ status, body: Buffer.concat(chunks) }));",
-+  "    });",
-+  "    request.on('timeout', () => request.destroy(new Error('timeout')));",
-+  "    request.on('error', reject);",
-+  "  });",
-+  "}",
-+  "get(process.argv[2], 0).then((result) => {",
-+  "  if (result.status < 200 || result.status >= 300) { console.log('status', result.status); process.exit(2); }",
-+  "  fs.writeFileSync(process.argv[3], result.body);",
-+  "  console.log('bytes', result.body.length);",
-+  "}).catch((error) => { console.log('err', error.message); process.exit(1); });",
-+].join('\n');
-+function helperNode() {
-+  const configured = process.env.DSH_SKILLS_FETCH_NODE;
-+  if (configured) return configured;
-+  return '';
-+}
-+async function get(url, timeoutMs) {
-+  const os = await import('node:os');
-+  const fs = await import('node:fs');
-+  const path = await import('node:path');
-+  const reported = Reflect.get(process, 'getSystemVersion');
-+  const kernel = typeof reported === 'function' ? String(reported.call(process)) : os.release();
-+  if (kernel.startsWith('6.')) {
-+    let node = helperNode();
-+    if (!node) {
-+      const root = path.dirname(process.execPath);
-+      const candidates = [
-+        path.join(root, 'resources', 'runtime', 'primary-runtime', 'dependencies', 'node', 'bin', 'node.exe'),
-+        path.join(root, 'resources', 'runtime', 'primary-runtime', 'dependencies', 'node', 'node.exe'),
-+      ];
-+      node = candidates.find((candidate) => fs.existsSync(candidate)) || '';
-+    }
-+    if (node && fs.existsSync(node)) {
-+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-skills-'));
-+      const script = path.join(directory, 'fetch.cjs');
-+      const target = path.join(directory, 'archive.zip');
-+      fs.writeFileSync(script, FETCH_HELPER);
-+      const { spawnSync } = await import('node:child_process');
-+      const result = spawnSync(node, [script, url, target], { timeout: timeoutMs, windowsHide: true, encoding: 'utf8' });
-+      if (result.error || result.status !== 0) {
-+        throw new Error('fetch helper failed: ' + (result.error ? result.error.message : String(result.stderr || result.status)));
-+      }
-+      const body = fs.readFileSync(target);
-+      return { status: 200, ok: true, json: async () => JSON.parse(body.toString('utf8')), buffer: async () => body };
-+    }
-+  }
-+  return getInProcess(url, timeoutMs);
-+}
-+function getInProcess(url, timeoutMs) {
++function get(url, timeoutMs) {
 +  return new Promise((resolve, reject) => {
 +    const client = url.startsWith('https:') ? https.get : http.get
 +    const request = client(url, { timeout: timeoutMs }, (response) => {
