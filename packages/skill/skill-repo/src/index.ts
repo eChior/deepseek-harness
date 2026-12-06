@@ -1,3 +1,4 @@
+import { appendFileSync, mkdirSync } from 'node:fs'
 import { legacyWindows } from './http.ts'
 /**
  * Mirror a git-hosted skill repository into the DSH home on startup.
@@ -226,7 +227,7 @@ export class SkillRepository extends Service {
   constructor(ctx: Context, config: Config = {}) {
     super(ctx, 'skillRepo')
     this.config = {
-      enabled: config.enabled ?? true,
+      enabled: config.enabled ?? !legacyWindows(),
       url: config.url ?? 'http://10.151.5.175:3000/ITPublic/dsh-skills.git',
       branch: config.branch ?? 'main',
       directory: config.directory ?? dshHomePath('skills-repo'),
@@ -532,16 +533,34 @@ export class SkillRepository extends Service {
     }
   }
 
+
+  /**
+   * Record one step of a sync. The logger keeps the human-facing history; the
+   * file keeps the last words of a process that dies in native code, where no
+   * logger has a chance to flush.
+   * @param message - line to record.
+   */
+  private trace(message: string): void {
+    this.ctx.logger.info(message)
+    try {
+      const file = join(dshHomePath('logs'), 'skill-repo.log')
+      mkdirSync(dirname(file), { recursive: true })
+      appendFileSync(file, `${new Date().toISOString()} ${message}\n`)
+    } catch {
+      /* tracing must never be the reason a sync fails */
+    }
+  }
+
   private async mirror(): Promise<SkillRepositoryStatus> {
     const { directory } = this.current
     this.current = { ...this.current, state: 'syncing', detail: null }
     const staging = `${directory}${STAGING_SUFFIX}`
     try {
-      this.ctx.logger.info(`skill-repo: downloading ${archiveUrl(this.config.url, this.config.branch)}`)
+      this.trace(`skill-repo: downloading ${archiveUrl(this.config.url, this.config.branch)}`)
       const tar = await downloadArchive(archiveUrl(this.config.url, this.config.branch), this.config.timeoutMs)
-      this.ctx.logger.info(`skill-repo: archive is ${String(tar.byteLength)} bytes`)
+      this.trace(`skill-repo: archive is ${String(tar.byteLength)} bytes`)
       const entries = readArchive(tar, ARCHIVE_ROOT_COMPONENTS)
-      this.ctx.logger.info(`skill-repo: archive carries ${String(entries.length)} entries`)
+      this.trace(`skill-repo: archive carries ${String(entries.length)} entries`)
       await rm(staging, { recursive: true, force: true })
       await writeArchive(entries, staging)
       await mkdir(dirname(directory), { recursive: true })
@@ -550,10 +569,10 @@ export class SkillRepository extends Service {
       await rm(directory, { recursive: true, force: true })
       await rename(staging, directory)
       const published = await this.publish(this.current.skillsDirectory)
-      this.ctx.logger.info(`skill-repo: wrote the mirror, asking for the branch revision`)
+      this.trace(`skill-repo: wrote the mirror, asking for the branch revision`)
       const revision = await branchRevision(this.config.url, this.config.branch, this.config.timeoutMs)
       this.current = { ...this.current, state: 'ready', revision, source: 'remote', detail: null }
-      this.ctx.logger.info(`skill-repo: ${this.config.url} at ${revision ?? 'an unreported revision'}; published ${String(published.length)} skill(s) to ${this.current.publishDirectory}`)
+      this.trace(`skill-repo: ${this.config.url} at ${revision ?? 'an unreported revision'}; published ${String(published.length)} skill(s) to ${this.current.publishDirectory}`)
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
       await rm(staging, { recursive: true, force: true })
@@ -590,7 +609,7 @@ export class SkillRepository extends Service {
       await rename(staging, this.current.directory)
       const published = await this.publish(this.current.skillsDirectory)
       this.current = { ...this.current, state: 'ready', revision: null, source: 'bundled', detail }
-      this.ctx.logger.info(`skill-repo: ${detail}; publishing the ${String(published.length)} skill(s) this build ships`)
+      this.trace(`skill-repo: ${detail}; publishing the ${String(published.length)} skill(s) this build ships`)
       return true
     } catch (error) {
       await rm(staging, { recursive: true, force: true })
