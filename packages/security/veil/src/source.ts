@@ -32,7 +32,21 @@ interface TextResponse {
  * @returns true on Windows 7 and its siblings.
  */
 function legacyWindows(): boolean {
-  return process.platform === 'win32' && release().startsWith('6.')
+  return process.platform === 'win32' && systemVersion().startsWith('6.')
+}
+
+/**
+ * The kernel version this process is really on.
+ *
+ * `os.release()` answers through `GetVersionEx`, which reports a Windows 10
+ * version to any executable carrying a compatibility manifest — Electron and the
+ * packaged app both do. Electron exposes the untouched answer separately.
+ * @returns the reported version string.
+ */
+function systemVersion(): string {
+  const candidate: unknown = Reflect.get(process, 'getSystemVersion')
+  if (typeof candidate === 'function') return String((candidate as () => unknown).call(process))
+  return release()
 }
 
 /**

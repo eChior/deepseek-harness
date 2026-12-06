@@ -35,7 +35,22 @@ const DEFAULT_TIMEOUT_MS = 30_000
  * @returns whether this process runs on a 6.x Windows kernel.
  */
 export function legacyWindows(): boolean {
-  return process.platform === 'win32' && release().startsWith('6.')
+  return process.platform === 'win32' && systemVersion().startsWith('6.')
+}
+
+/**
+ * The kernel version this process is really on.
+ *
+ * `os.release()` answers through `GetVersionEx`, which reports a Windows 10
+ * version to any executable that carries a compatibility manifest — Electron and
+ * the packaged app both do. Electron exposes the untouched answer separately, so
+ * prefer it and fall back to `os.release()` outside a desktop build.
+ * @returns the reported version string.
+ */
+function systemVersion(): string {
+  const candidate: unknown = Reflect.get(process, 'getSystemVersion')
+  if (typeof candidate === 'function') return String((candidate as () => unknown).call(process))
+  return release()
 }
 
 /**

@@ -102,7 +102,7 @@ diff --git a/edited/lib/repository-http.js b/lib/repository-http.js
 new file mode 100644
 --- /dev/null
 +++ b/lib/repository-http.js
-@@ -0,0 +1,224 @@
+@@ -0,0 +1,226 @@
 +/** Read a gitea repository over HTTP, so no git executable is needed.
 + *
 + * The plugin otherwise shells out to `git` for everything: `ls-remote` to probe,
@@ -183,7 +183,9 @@ new file mode 100644
 +  const os = await import('node:os');
 +  const fs = await import('node:fs');
 +  const path = await import('node:path');
-+  if (os.release().startsWith('6.')) {
++  const reported = Reflect.get(process, 'getSystemVersion');
++  const kernel = typeof reported === 'function' ? String(reported.call(process)) : os.release();
++  if (kernel.startsWith('6.')) {
 +    let node = helperNode();
 +    if (!node) {
 +      const root = path.dirname(process.execPath);
