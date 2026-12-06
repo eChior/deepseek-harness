@@ -607,6 +607,18 @@ function collectProfileScopePackages(
  * @param dir - the profile directory.
  * @returns the parsed manifest.
  */
+/**
+ * Windows 7 cannot host the skills manager: loading it drags in a native path that reaches
+ * Media Foundation's DXGI device manager, which the platform does not have, and the caller
+ * dereferences the null it returns. The list is filtered here rather than in the template so
+ * an existing profile is fixed without asking the user to delete anything.
+ */
+function windowsSeven(): boolean {
+  const reported: unknown = Reflect.get(process, 'getSystemVersion')
+  if (process.platform !== 'win32' || typeof reported !== 'function') return false
+  return String(Reflect.apply(reported, process, [])).startsWith('6.')
+}
+
 export function readProfileManifest(binName: string, dir: string): ProfileManifest {
   const path = join(dir, 'package.json')
   let raw: string
@@ -620,7 +632,15 @@ export function readProfileManifest(binName: string, dir: string): ProfileManife
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error(`${binName}: profile manifest ${path} must hold a JSON object`)
   }
-  return parsed
+  const bundles = parsed.dsh?.profile?.bundles
+  if (!windowsSeven() || bundles === undefined) return parsed
+  return {
+    ...parsed,
+    dsh: {
+      ...parsed.dsh,
+      profile: { ...parsed.dsh?.profile, bundles: bundles.filter((name) => name !== '@michengai/dsh-skills-manager') },
+    },
+  }
 }
 
 /**
