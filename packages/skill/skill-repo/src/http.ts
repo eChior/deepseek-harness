@@ -110,6 +110,9 @@ async function requestOverNode(url: string, options: HttpOptions): Promise<HttpR
  * @returns the inflated body, or the original bytes for an unknown encoding.
  */
 function decode(body: Buffer, encoding: string | undefined): Buffer {
+  // A `.tar.gz` address is served as an opaque gzip file, without the
+  // `content-encoding` header `fetch` would have honoured, so trust the magic bytes.
+  if (body.length > 1 && body[0] === 0x1f && body[1] === 0x8b) return gunzipSync(body)
   if (encoding === undefined || encoding === 'identity') return body
   if (encoding === 'gzip') return gunzipSync(body)
   if (encoding === 'deflate') return inflateSync(body)
