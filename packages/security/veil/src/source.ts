@@ -12,6 +12,82 @@
  * the repository. That endpoint exists on gitea and on GitHub, so the same
  * configuration names either, and no archive has to be unpacked to read one file.
  */
+import { get as httpGet } from 'node:http'
+import { get as httpsGet } from 'node:https'
+import { release } from 'node:os'
+import { brotliDecompressSync, gunzipSync, inflateSync } from 'node:zlib'
+
+/** The subset of `Response` this module reads. */
+interface TextResponse {
+  readonly ok: boolean
+  readonly status: number
+  text(): Promise<string>
+  json(): Promise<unknown>
+}
+
+/**
+ * Whether this process runs on a 6.x Windows kernel. The native half of `fetch`
+ * (undici, llhttp, c-ares) terminates the process there before any JavaScript can
+ * observe the failure, so this module reaches the network over `node:http` instead.
+ * @returns true on Windows 7 and its siblings.
+ */
+function legacyWindows(): boolean {
+  return process.platform === 'win32' && release().startsWith('6.')
+}
+
+/**
+ * Read one URL as text, choosing the transport the platform can survive.
+ * @param url - absolute http or https address.
+ * @param timeoutMs - how long to wait for the response.
+ * @returns the response with its body readers.
+ */
+async function readText(url: string, timeoutMs: number): Promise<TextResponse> {
+  if (!legacyWindows()) {
+    const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(timeoutMs) })
+    return {
+      ok: response.ok,
+      status: response.status,
+      text: () => response.text(),
+      json: () => response.json() as Promise<unknown>,
+    }
+  }
+  return await readOverNode(url, timeoutMs, 0)
+}
+
+function readOverNode(url: string, timeoutMs: number, hop: number): Promise<TextResponse> {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url)
+    const client = parsed.protocol === 'https:' ? httpsGet : httpGet
+    const request = client(parsed, { timeout: timeoutMs }, (response) => {
+      const status = response.statusCode ?? 0
+      const location = response.headers.location
+      if (status >= 300 && status < 400 && typeof location === 'string' && hop < 5) {
+        response.resume()
+        resolve(readOverNode(new URL(location, url).toString(), timeoutMs, hop + 1))
+        return
+      }
+      const chunks: Buffer[] = []
+      response.on('data', (chunk: Buffer) => { chunks.push(chunk) })
+      response.on('end', () => {
+        const encoding = response.headers['content-encoding']
+        const raw = Buffer.concat(chunks)
+        const body = encoding === 'gzip' ? gunzipSync(raw)
+          : encoding === 'deflate' ? inflateSync(raw)
+            : encoding === 'br' ? brotliDecompressSync(raw)
+              : raw
+        resolve({
+          ok: status >= 200 && status < 300,
+          status,
+          text: async () => body.toString('utf8'),
+          json: async () => JSON.parse(body.toString('utf8')) as unknown,
+        })
+      })
+    })
+    request.on('timeout', () => { request.destroy(new Error(`request to ${url} timed out`)) })
+    request.on('error', reject)
+  })
+}
+
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join as joinPath } from 'node:path'
 import { mappingKey, openText, sealText } from './mapping-file.ts'
@@ -86,7 +162,7 @@ export function termListUrl(config: TermSourceConfig): string {
 export async function fetchTermList(config: TermSourceConfig): Promise<string> {
   const url = termListUrl(config)
   if (url === '') throw new Error(`redaction: ${config.remote} is not a repository URL`)
-  const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(config.timeoutMs) })
+  const response = await readText(url, config.timeoutMs)
   if (!response.ok) throw new Error(`redaction: term list request failed with ${String(response.status)}`)
   const text = await response.text()
   if (text.trim() === '') throw new Error('redaction: the published term list is empty')
@@ -196,11 +272,7 @@ export function departmentListUrl(config: TermSourceConfig, name: string): strin
 export async function fetchDepartmentNames(config: TermSourceConfig): Promise<string[]> {
   const url = departmentIndexUrl(config)
   if (url === '') return []
-  const response = await fetch(url, {
-    redirect: 'follow',
-    headers: { accept: 'application/json' },
-    signal: AbortSignal.timeout(config.timeoutMs),
-  })
+  const response = await readText(url, config.timeoutMs)
   if (response.status === 404) return []
   if (!response.ok) throw new Error(`redaction: department list request failed with ${String(response.status)}`)
   const body: unknown = await response.json()
