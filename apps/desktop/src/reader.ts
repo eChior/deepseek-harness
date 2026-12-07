@@ -12,8 +12,8 @@ import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { release } from 'node:os'
 import { inflateRawSync } from 'node:zlib'
+import { systemVersion } from './win7-environment.ts'
 
 /** Archive each platform ships with, relative to the application's resources. */
 /**
@@ -162,7 +162,7 @@ export async function installBundledReader(options: {
 }): Promise<string | undefined> {
   const platform = options.platform ?? process.platform
   const architecture = options.architecture ?? process.arch
-  const version = options.systemVersion ?? release()
+  const version = options.systemVersion ?? systemVersion()
   const legacy = platform === 'win32' && legacyWindows(version)
   const key = `${platform}-${architecture}${legacy ? '-win7' : ''}`
   const archive = ARCHIVES[key]

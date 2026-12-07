@@ -15,6 +15,18 @@ export function isPreWindows8(osRelease: string): boolean {
 }
 
 /**
+ * Read the version the kernel runs. `os.release()` answers from the executable's compatibility
+ * manifest, so inside this application it reports 10.0 on Windows 7 and every Win7 branch that
+ * trusted it never ran; Electron's `getSystemVersion` asks the kernel instead.
+ * @returns Windows version such as `6.1.7601`, or `os.release()` outside Electron.
+ */
+export function systemVersion(): string {
+  const read: unknown = Reflect.get(process, 'getSystemVersion')
+  if (typeof read !== 'function') return release()
+  return (read as () => string).call(process)
+}
+
+/**
  * Prepend the Win7 build's bundled `resources/runtime/pwsh` to the Host PATH on Windows 7. Windows
  * PowerShell 2.0 cannot start under the ACL sandbox's restricted token and lacks the PowerShell 5
  * syntax the pwsh executor's encoding preamble uses; pwsh-local prefers a PATH `pwsh.exe` over it.
@@ -28,7 +40,7 @@ export function win7HostEnvironment(
   environment: NodeJS.ProcessEnv,
   resourcesPath: string,
   platform: NodeJS.Platform = process.platform,
-  osRelease: string = release(),
+  osRelease: string = systemVersion(),
 ): NodeJS.ProcessEnv {
   if (platform !== 'win32' || !isPreWindows8(osRelease)) return environment
   const pwsh = join(resourcesPath, 'runtime', 'pwsh')

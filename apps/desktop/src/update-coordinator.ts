@@ -1,7 +1,6 @@
 /** User-authorized downloads and separate installation of one version-bound Desktop release. */
 
 import { existsSync } from 'node:fs'
-import { release } from 'node:os'
 import type { EventEmitter } from 'node:events'
 import { join } from 'node:path'
 import { app } from 'electron'
@@ -11,6 +10,7 @@ import type { DesktopUpdateState } from './ipc.ts'
 import { DesktopUpdateHttpExecutor } from './update-http-executor.ts'
 import { DesktopUpdatePreparationError } from './update-error.ts'
 import { resolveReleaseFeed } from './update-source.ts'
+import { systemVersion } from './win7-environment.ts'
 
 const { autoUpdater } = electronUpdater
 
@@ -23,7 +23,7 @@ const { autoUpdater } = electronUpdater
  * Windows 10 installer — a mismatch here overwrites the working build and Electron 44 refuses to
  * start on that system.
  */
-export function updateChannel(osRelease: string = release(), platform: string = process.platform): string {
+export function updateChannel(osRelease: string = systemVersion(), platform: string = process.platform): string {
   const legacy = platform === 'win32' && osRelease.startsWith('6.')
   return legacy ? 'win7-nightly' : 'nightly'
 }
