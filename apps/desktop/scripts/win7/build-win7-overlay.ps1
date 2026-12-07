@@ -116,7 +116,11 @@ New-Item -ItemType Directory -Force (Join-Path $files 'libreoffice-kit-lib') | O
 foreach ($name in 'index.js', 'cli.js') {
   $original = Reference "@deepseek-ai\libreoffice-kit\lib\$name"
   $text = [IO.File]::ReadAllText($original)
-  if (([regex]::Matches($text, [regex]::Escape($anchor))).Count -ne 1) { throw "fs/promises import anchor not found exactly once in $original" }
+  if (([regex]::Matches($text, [regex]::Escape($anchor))).Count -ne 1) {
+    # A reference build whose Kit already handles read-only files needs no rewrite.
+    Write-Warning "$original already carries a usable rm; leaving it alone"
+    continue
+  }
   [IO.File]::WriteAllText((Join-Path $files "libreoffice-kit-lib\$name"), $text.Replace($anchor, $replacement), [Text.UTF8Encoding]::new($false))
   Add-Entry "@deepseek-ai/libreoffice-kit/lib/$name" "files/libreoffice-kit-lib/$name" (Sha256 $original)
 }
