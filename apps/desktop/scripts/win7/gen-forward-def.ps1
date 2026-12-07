@@ -31,7 +31,12 @@ if ($unnamed) { throw "ordinal imports need a function name in -Ordinals: $(($un
 $duplicates = $rows | Group-Object name | Where-Object { ($_.Group.dll | Sort-Object -Unique).Count -gt 1 }
 if ($duplicates) { throw "imported from more than one listed DLL: $(($duplicates.Name) -join ', ')" }
 $missing = $Implemented.Keys | Where-Object { $_ -notin $rows.name }
-if ($missing) { throw "implemented but not imported: $($missing -join ', ')" }
+if ($missing) {
+  # A reference build that was already patched no longer imports the functions the shim used to
+  # implement; those implementations are simply unused, so drop them instead of failing.
+  Write-Warning "implemented but not imported (dropped): $($missing -join ', ')"
+  foreach ($name in @($missing)) { $Implemented.Remove($name) }
+}
 $unlisted = $ForwardTo.Keys | Where-Object { $_.ToLower() -notin $wanted }
 if ($unlisted) { throw "forward target given for a DLL not in -Dlls: $($unlisted -join ', ')" }
 $modules = @{}
