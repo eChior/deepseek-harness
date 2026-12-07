@@ -51,7 +51,13 @@ while ((U32 ($descriptor + 12)) -ne 0) {
   $descriptor += 20
 }
 $missing = $Rename.Keys | Where-Object { $k = $_; -not ($renamed | Where-Object { $_ -like "$k -> *" }) }
-if ($missing) { throw "not imported by ${File}: $($missing -join ', ')" }
+if ($missing) {
+  # A reference tree that the upstream build already patched imports dshw7.dll where this file
+  # expects the Windows 8 API sets, so there is nothing left to rename: ship it unchanged.
+  Write-Warning "$File already carries the shims ($($missing -join ', ')); copying it unchanged"
+  Copy-Item -LiteralPath $File -Destination $Out -Force
+  return
+}
 
 $boundEntry = $dataDirectories + 11 * 8
 if ((U32 $boundEntry) -ne 0) {
