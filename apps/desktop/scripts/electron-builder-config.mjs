@@ -208,6 +208,18 @@ export function createElectronBuilderConfig(
         : []),
       ...(packagesLinux ? readerResources('dsh-ocr-linux-arm64.zip') : []),
     ],
+    // Windows 7 has no MFCreateDXGIDeviceManager; the overlay builds MFPlat.dll to answer it and
+    // forwards the rest of the DLL's exports. It has to sit beside the executable rather than
+    // under resources/, because the loader searches the application directory first.
+    ...(legacyWindowsBuild && env.DSH_WIN7_RUNTIME_OVERLAY !== undefined
+      ? {
+          extraFiles: [{
+            from: join(env.DSH_WIN7_RUNTIME_OVERLAY, 'mfplat'),
+            to: '.',
+            filter: ['*.dll'],
+          }],
+        }
+      : {}),
     mac: {
       icon: fileURLToPath(new URL('../resources/icon-macos.png', import.meta.url)),
       category: 'public.app-category.developer-tools',

@@ -167,6 +167,15 @@ foreach ($name in '@vscode/ripgrep', '@vscode/ripgrep-win32-x64', 'sharp', '@img
   $pins[$name] = ([IO.File]::ReadAllText((Reference "$($name.Replace('/', '\'))\package.json")) | ConvertFrom-Json).version
 }
 
+# MFPlat.dll: Windows 7 has no MFCreateDXGIDeviceManager, and Chromium writes through the null
+# pointer the delay loader hands back. The shim forwards the other 156 exports to MFPlat_orig.dll
+# (the system DLL copied beside it) and answers that one call with a shell object.
+$mfplat = Join-Path $Out 'mfplat'
+New-Item -ItemType Directory -Force $mfplat | Out-Null
+Copy-Item (Join-Path $env:SystemRoot 'System32\mfplat.dll') (Join-Path $mfplat 'MFPlat_orig.dll') -Force
+cmd /c "`"$scripts\build-mfplat.cmd`" `"$mfplat`"" | Out-Host
+if (-not (Test-Path (Join-Path $mfplat 'MFPlat.dll'))) { throw 'MFPlat.dll build failed' }
+
 $manifest = [ordered]@{ schemaVersion = 1; pins = $pins; entries = $entries }
 [IO.File]::WriteAllText((Join-Path $Out 'manifest.json'), ($manifest | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
 "overlay: $Out ($($entries.Count) entries)"
