@@ -22,6 +22,11 @@ param(
   [string] $Reference = (Join-Path (Split-Path (Split-Path (Split-Path $PSScriptRoot))) 'packages\bundle\web-app\node_modules'),
   [string] $Artifacts = (Join-Path (Split-Path (Split-Path (Split-Path $PSScriptRoot))) 'apps\desktop\.desktop-build\win7-artifacts'),
   [string] $Out = (Join-Path (Split-Path (Split-Path (Split-Path $PSScriptRoot))) 'apps\desktop\.desktop-build\win7-overlay')
+  ,
+  # The reference tree only supplies the binaries to patch; when its versions differ from the
+  # ones the runtime installs, `replaces` would fail the runtime's own digest check, so this
+  # switch records the entries without a digest (the overlay still overwrites by path).
+  [switch] $SkipReplaces
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path (Split-Path (Split-Path $PSScriptRoot))
@@ -38,6 +43,7 @@ function Reference([string] $relative) {
   $path
 }
 function Add-Entry([string] $path, [string] $source, [string] $replaces) {
+  if ($SkipReplaces) { $replaces = $null }
   $entry = [ordered]@{ path = "node_modules/$path"; source = $source.Replace('\', '/') }
   if ($replaces) { $entry.replaces = $replaces }
   $entries.Add($entry)

@@ -231,8 +231,9 @@ jobs:
 
           $overlay = Join-Path $root 'overlay'
           & (Join-Path $env:GITHUB_WORKSPACE 'apps\desktop\scripts\win7\build-win7-overlay.ps1') `
-            -Reference (Join-Path $env:GITHUB_WORKSPACE 'packages\bundle\web-app\node_modules') `
+            -Reference $modules `
             -Artifacts $artifacts `
+            -SkipReplaces `
             -Out $overlay
           Get-Content (Join-Path $overlay 'manifest.json')
           "DSH_WIN7_RUNTIME_OVERLAY=$overlay" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
