@@ -36,6 +36,7 @@ $importRva = U32 ($dataDirectories + 8)
 if ($importRva -eq 0) { throw "$File has no import directory" }
 $descriptor = FileOffset $importRva
 $renamed = @()
+$handled = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 while ((U32 ($descriptor + 12)) -ne 0) {
   $nameOffset = FileOffset (U32 ($descriptor + 12))
   $end = $nameOffset; while ($bytes[$end] -ne 0) { $end++ }
@@ -47,16 +48,21 @@ while ((U32 ($descriptor + 12)) -ne 0) {
     for ($i = $nameOffset; $i -lt $end; $i++) { $bytes[$i] = 0 }
     [Array]::Copy($new, 0, $bytes, $nameOffset, $new.Length)
     $renamed += "$name -> $($Rename[$target])"
+    [void]$handled.Add($target)
   }
   $descriptor += 20
 }
-$missing = $Rename.Keys | Where-Object { $k = $_; -not ($renamed | Where-Object { $_ -like "$k -> *" }) }
-if ($missing) {
-  # A reference tree that the upstream build already patched imports dshw7.dll where this file
-  # expects the Windows 8 API sets, so there is nothing left to rename: ship it unchanged.
-  Write-Warning "$File already carries the shims ($($missing -join ', ')); copying it unchanged"
+# Each name is decided on its own: a file that already routes some imports through the shim (the
+# upstream build patched it) still needs the ones it kept, and one missing name must not cancel the
+# rest. When it has none of them there is nothing to write, so the input ships byte for byte.
+$missing = @($Rename.Keys | Where-Object { -not $handled.Contains($_) })
+if ($handled.Count -eq 0) {
+  Write-Warning "$File imports none of $($missing -join ', '); copying it unchanged"
   Copy-Item -LiteralPath $File -Destination $Out -Force
   return
+}
+if ($missing.Count -gt 0) {
+  Write-Warning "$File does not import $($missing -join ', '); those renames were skipped"
 }
 
 $boundEntry = $dataDirectories + 11 * 8
