@@ -206,9 +206,6 @@ jobs:
         shell: pwsh
         run: |
           $root = Join-Path $env:RUNNER_TEMP 'win7'
-          $overlay = Join-Path $root 'overlay'
-          $files = Join-Path $overlay 'files'
-          New-Item -ItemType Directory -Force $files | Out-Null
           $asar = Join-Path $root 'asar'
           $archive = Join-Path $root 'pkg\resources\app.asar'
           # `npx <pkg>` spawns a shim by bare name and fails on this image ("'asar' is not
@@ -217,53 +214,29 @@ jobs:
           npm install --no-save --no-audit --no-fund --prefix $tool '@electron/asar@3'
           node (Join-Path $tool 'node_modules\@electron\asar\bin\asar.js') extract $archive $asar
           $modules = Join-Path $asar 'dsh\node_modules'
-          $entries = @()
-          # Every package with a native half comes from the Windows 7 build. Substituting only the
-          # two that crashed first left the same class of failure in place everywhere else: the
-          # kernels Windows 7 lacks are reached from ripgrep's probe, node-addon's registration,
-          # koffi's trampolines and sherpa's onnx runtime just as surely as from sharp's decoder.
-          # Versions stay out of `pins` because the runtime lockfile already names them and
-          # `--frozen-lockfile` would refuse an override that disagrees; the copy lands after the
-          # install, which is the point. Every depth is walked because a package the hoister could
-          # not lift keeps its own copy: `@deepseek-ai/dsh-desktop-host` carries its own koffi, and
-          # replacing only the top level would leave the Host loading the official binary.
-          $relativePaths = @(
-            'sharp',
-            '@img\sharp-win32-x64',
-            '@vscode\ripgrep-win32-x64',
-            'node-pty',
-            '@dsh-win7\pty-winpty',
-            'sherpa-onnx-win-x64',
-            'node-addon-require-builtin-win32-x64-msvc',
-            '@koromix\koffi-win32-x64',
-            '@deepseek-ai\libreoffice-kit',
-            '@deepseek-ai\libreoffice-kit-win32-x64'
-          )
-          $entries = @()
-          foreach ($relative in $relativePaths) {
-            $leaf = Split-Path $relative -Leaf
-            $suffix = 'node_modules\' + $relative
-            $found = Get-ChildItem -Path $modules -Recurse -Directory -Filter $leaf -ErrorAction SilentlyContinue |
-              Where-Object { $_.FullName.EndsWith($suffix, [StringComparison]::OrdinalIgnoreCase) }
-            if (@($found).Count -eq 0) { throw "the Windows 7 build has no $relative" }
-            foreach ($source in @($found)) {
-              $sourceRelative = $source.FullName.Substring($modules.Length + 1).Replace('\', '/')
-              $destination = Join-Path $files $sourceRelative
-              New-Item -ItemType Directory -Force (Split-Path $destination -Parent) | Out-Null
-              Copy-Item -Path $source.FullName -Destination $destination -Recurse -Force
-              # Printed so the log itself proves which build travelled into the package.
-              $version = (Get-Content (Join-Path $source.FullName 'package.json') -Raw | ConvertFrom-Json).version
-              Write-Host "overlay carries $sourceRelative@$version"
-              $entries += [ordered]@{ path = "node_modules/$sourceRelative"; source = "files/$sourceRelative"; replaces = $null }
-            }
-          }
-          $manifest = [ordered]@{ schemaVersion = 1; entries = $entries }
-          $manifest | ConvertTo-Json -Depth 6 | Set-Content (Join-Path $overlay 'manifest.json') -Encoding utf8
+
+          # The overlay builder rewrites import tables, which needs the reference build's own
+          # binaries: its ripgrep targets Windows 7, its pty is winpty instead of ConPTY, and its
+          # shim DLLs were compiled from the same C sources we carry. Everything else (sharp's
+          # libvips, LibreOffice Kit, sherpa's onnxruntime) is patched here from the packages the
+          # runtime actually installs, so a version bump fails loudly instead of shipping a shim
+          # that no longer matches.
+          $artifacts = Join-Path $root 'artifacts'
+          New-Item -ItemType Directory -Force (Join-Path $artifacts 'shim') | Out-Null
+          Copy-Item (Join-Path $modules '@vscode\ripgrep-win32-x64\bin\rg.exe') (Join-Path $artifacts 'rg-15.0.0-win7-x64.exe') -Force
+          Copy-Item (Join-Path $modules '@img\sharp-win32-x64\lib\dshw7.dll') (Join-Path $artifacts 'shim\dshw7.dll') -Force
+          Copy-Item (Join-Path $modules '@deepseek-ai\libreoffice-kit-win32-x64\bin\dshlo.dll') (Join-Path $artifacts 'shim\dshlo.dll') -Force
+          Copy-Item (Join-Path $modules 'sherpa-onnx-win-x64\dsho.dll') (Join-Path $artifacts 'shim\dsho.dll') -Force
+          Copy-Item (Join-Path $modules '@dsh-win7\pty-winpty') (Join-Path $artifacts 'pty-winpty') -Recurse -Force
+
+          $overlay = Join-Path $root 'overlay'
+          & (Join-Path $env:GITHUB_WORKSPACE 'apps\desktop\scripts\win7\build-win7-overlay.ps1') `
+            -Reference (Join-Path $env:GITHUB_WORKSPACE 'packages\bundle\web-app\node_modules') `
+            -Artifacts $artifacts `
+            -Out $overlay
           Get-Content (Join-Path $overlay 'manifest.json')
           "DSH_WIN7_RUNTIME_OVERLAY=$overlay" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-      # `write-weknora-config.mjs` turns the repository secrets into the settings the first start
-      # copies into the user's home. Without it the panel opens unconfigured, which is what the
-      # Windows 10/11 lanes avoid by running this step before they pack.
+
       - name: Write the knowledge-base configuration
         run: node scripts/write-weknora-config.mjs
         env:
