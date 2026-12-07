@@ -152,7 +152,9 @@ if (Test-Path (Join-Path $Reference 'sherpa-onnx-win-x64\onnxruntime.dll')) {
 }
 
 # winpty terminal backend
-& "$scripts\build-pty-winpty.ps1" | Out-Null
+if (-not (Test-Path (Join-Path $Artifacts 'pty-winpty'))) {
+  & "$scripts\build-pty-winpty.ps1" | Out-Null
+}
 Add-Entry '@dsh-win7/pty-winpty' (Stage (Join-Path $Artifacts 'pty-winpty') 'pty-winpty') $null
 
 $pins = [ordered]@{}
