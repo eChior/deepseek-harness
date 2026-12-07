@@ -72,36 +72,42 @@ Add-Entry '@img/sharp-win32-x64/lib/dshw7.dll' (Stage (Join-Path $Artifacts 'shi
 
 # LibreOffice Kit engine: dsoffice.exe (libreoffice-kit.exe before Kit 0.2) + dshlo.dll (forwarders generated
 # from this exe's imports). The API set names exist from Windows 8 on; their functions live in these DLLs on 7.
-$kitExe = Reference '@deepseek-ai\libreoffice-kit-win32-x64\bin\dsoffice.exe'
-$kitImports = Join-Path $Out 'dsoffice-imports.tsv'
-$kitApiSets = [ordered]@{
-  'api-ms-win-core-version-l1-1-0.dll' = 'version'
-  'api-ms-win-core-version-l1-1-1.dll' = 'version'
-  'api-ms-win-mm-time-l1-1-0.dll' = 'winmm'
-  'api-ms-win-core-string-l2-1-0.dll' = 'user32'
-  'api-ms-win-core-handle-l1-1-0.dll' = 'kernel32'
-  'api-ms-win-shcore-path-l1-1-0.dll' = 'shlwapi'
+# The reference build may predate Kit 0.2, where the engine was still called
+# libreoffice-kit.exe; skip the Kit half instead of failing the whole overlay.
+if (Test-Path (Join-Path $Reference '@deepseek-ai\libreoffice-kit-win32-x64\bin\dsoffice.exe')) {
+  $kitExe = Reference '@deepseek-ai\libreoffice-kit-win32-x64\bin\dsoffice.exe'
+  $kitImports = Join-Path $Out 'dsoffice-imports.tsv'
+  $kitApiSets = [ordered]@{
+    'api-ms-win-core-version-l1-1-0.dll' = 'version'
+    'api-ms-win-core-version-l1-1-1.dll' = 'version'
+    'api-ms-win-mm-time-l1-1-0.dll' = 'winmm'
+    'api-ms-win-core-string-l2-1-0.dll' = 'user32'
+    'api-ms-win-core-handle-l1-1-0.dll' = 'kernel32'
+    'api-ms-win-shcore-path-l1-1-0.dll' = 'shlwapi'
+  }
+  # Ordinal-only imports from those API sets, named after the Windows SDK's OneCore_apiset.lib records.
+  $kitOrdinals = @{ 'api-ms-win-shcore-path-l1-1-0.dll#170' = 'PathIsNetworkPathW' }
+  & "$scripts\dump-imports.ps1" -Exe $kitExe -OutTsv $kitImports | Out-Host
+  & "$scripts\gen-forward-def.ps1" -Tsv $kitImports -Library dshlo -Dlls (@('kernel32.dll', 'user32.dll', 'bcrypt.dll') + $kitApiSets.Keys) -Implemented @{
+    GetCurrentPackageFullName = 'DshGetCurrentPackageFullName'
+    GetSystemTimePreciseAsFileTime = 'DshGetSystemTimePreciseAsFileTime'
+    SetThreadDpiAwarenessContext = 'DshSetThreadDpiAwarenessContext'
+    BCryptKeyDerivation = 'DshBCryptKeyDerivation'
+    CompareObjectHandles = 'DshCompareObjectHandles'
+  } -ForwardTo $kitApiSets -Ordinals $kitOrdinals -Out (Join-Path $Artifacts 'shim\dshlo.def') | Out-Host
+  if (-not (Test-Path (Join-Path $Artifacts 'shim\dshlo.dll'))) {
+    cmd /c "`"$scripts\build-shim.cmd`" dshlo `"$Artifacts\shim\dshlo.def`"" | Out-Host
+  }
+  if ($LASTEXITCODE -ne 0) { throw 'dshlo build failed' }
+  New-Item -ItemType Directory -Force (Join-Path $files 'libreoffice-kit') | Out-Null
+  $kitRename = @{ 'kernel32.dll' = 'dshlo.dll'; 'user32.dll' = 'dshlo.dll'; 'bcrypt.dll' = 'dshlo.dll' }
+  foreach ($dll in $kitApiSets.Keys) { $kitRename[$dll] = 'dshlo.dll' }
+  & "$scripts\patch-imports.ps1" -File $kitExe -Out (Join-Path $files 'libreoffice-kit\dsoffice.exe') -Rename $kitRename | Out-Host
+  Add-Entry '@deepseek-ai/libreoffice-kit-win32-x64/bin/dsoffice.exe' 'files/libreoffice-kit/dsoffice.exe' (Sha256 $kitExe)
+  Add-Entry '@deepseek-ai/libreoffice-kit-win32-x64/bin/dshlo.dll' (Stage (Join-Path $Artifacts 'shim\dshlo.dll') 'libreoffice-kit\dshlo.dll') $null
+} else {
+  Write-Warning 'the reference tree has no dsoffice.exe; skipping the LibreOffice Kit overlay'
 }
-# Ordinal-only imports from those API sets, named after the Windows SDK's OneCore_apiset.lib records.
-$kitOrdinals = @{ 'api-ms-win-shcore-path-l1-1-0.dll#170' = 'PathIsNetworkPathW' }
-& "$scripts\dump-imports.ps1" -Exe $kitExe -OutTsv $kitImports | Out-Host
-& "$scripts\gen-forward-def.ps1" -Tsv $kitImports -Library dshlo -Dlls (@('kernel32.dll', 'user32.dll', 'bcrypt.dll') + $kitApiSets.Keys) -Implemented @{
-  GetCurrentPackageFullName = 'DshGetCurrentPackageFullName'
-  GetSystemTimePreciseAsFileTime = 'DshGetSystemTimePreciseAsFileTime'
-  SetThreadDpiAwarenessContext = 'DshSetThreadDpiAwarenessContext'
-  BCryptKeyDerivation = 'DshBCryptKeyDerivation'
-  CompareObjectHandles = 'DshCompareObjectHandles'
-} -ForwardTo $kitApiSets -Ordinals $kitOrdinals -Out (Join-Path $Artifacts 'shim\dshlo.def') | Out-Host
-if (-not (Test-Path (Join-Path $Artifacts 'shim\dshlo.dll'))) {
-  cmd /c "`"$scripts\build-shim.cmd`" dshlo `"$Artifacts\shim\dshlo.def`"" | Out-Host
-}
-if ($LASTEXITCODE -ne 0) { throw 'dshlo build failed' }
-New-Item -ItemType Directory -Force (Join-Path $files 'libreoffice-kit') | Out-Null
-$kitRename = @{ 'kernel32.dll' = 'dshlo.dll'; 'user32.dll' = 'dshlo.dll'; 'bcrypt.dll' = 'dshlo.dll' }
-foreach ($dll in $kitApiSets.Keys) { $kitRename[$dll] = 'dshlo.dll' }
-& "$scripts\patch-imports.ps1" -File $kitExe -Out (Join-Path $files 'libreoffice-kit\dsoffice.exe') -Rename $kitRename | Out-Host
-Add-Entry '@deepseek-ai/libreoffice-kit-win32-x64/bin/dsoffice.exe' 'files/libreoffice-kit/dsoffice.exe' (Sha256 $kitExe)
-Add-Entry '@deepseek-ai/libreoffice-kit-win32-x64/bin/dshlo.dll' (Stage (Join-Path $Artifacts 'shim\dshlo.dll') 'libreoffice-kit\dshlo.dll') $null
 
 # LibreOffice Kit JavaScript: rm that clears read-only attributes on Windows
 $anchor = 'import { copyFile, lstat, mkdir, mkdtemp, open, readFile, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";'
@@ -116,25 +122,30 @@ foreach ($name in 'index.js', 'cli.js') {
 }
 
 # Voice input: ONNX Runtime (sherpa-onnx-win-x64) + dsho.dll (forwarders generated from this DLL's imports)
-$ort = Reference 'sherpa-onnx-win-x64\onnxruntime.dll'
-$ortImports = Join-Path $Out 'onnxruntime-imports.tsv'
-& "$scripts\dump-imports.ps1" -Exe $ort -OutTsv $ortImports | Out-Host
-& "$scripts\gen-forward-def.ps1" -Tsv $ortImports -Library dsho -Dlls kernel32.dll, dxgi.dll, api-ms-win-core-path-l1-1-0.dll -Implemented @{
-  CreateFile2 = 'DshCreateFile2'
-  GetSystemTimePreciseAsFileTime = 'DshGetSystemTimePreciseAsFileTime'
-  GetProcessMitigationPolicy = 'DshGetProcessMitigationPolicy'
-  CreateDXGIFactory2 = 'DshCreateDXGIFactory2'
-  PathCchRemoveBackslash = 'DshPathCchRemoveBackslash'
-  PathCchRemoveFileSpec = 'DshPathCchRemoveFileSpec'
-} -Out (Join-Path $Artifacts 'shim\dsho.def') | Out-Host
-if (-not (Test-Path (Join-Path $Artifacts 'shim\dsho.dll'))) {
-  cmd /c "`"$scripts\build-shim.cmd`" dsho `"$Artifacts\shim\dsho.def`"" | Out-Host
+# Voice input is optional; a reference tree without sherpa just skips this half.
+if (Test-Path (Join-Path $Reference 'sherpa-onnx-win-x64\onnxruntime.dll')) {
+  $ort = Reference 'sherpa-onnx-win-x64\onnxruntime.dll'
+  $ortImports = Join-Path $Out 'onnxruntime-imports.tsv'
+  & "$scripts\dump-imports.ps1" -Exe $ort -OutTsv $ortImports | Out-Host
+  & "$scripts\gen-forward-def.ps1" -Tsv $ortImports -Library dsho -Dlls kernel32.dll, dxgi.dll, api-ms-win-core-path-l1-1-0.dll -Implemented @{
+    CreateFile2 = 'DshCreateFile2'
+    GetSystemTimePreciseAsFileTime = 'DshGetSystemTimePreciseAsFileTime'
+    GetProcessMitigationPolicy = 'DshGetProcessMitigationPolicy'
+    CreateDXGIFactory2 = 'DshCreateDXGIFactory2'
+    PathCchRemoveBackslash = 'DshPathCchRemoveBackslash'
+    PathCchRemoveFileSpec = 'DshPathCchRemoveFileSpec'
+  } -Out (Join-Path $Artifacts 'shim\dsho.def') | Out-Host
+  if (-not (Test-Path (Join-Path $Artifacts 'shim\dsho.dll'))) {
+    cmd /c "`"$scripts\build-shim.cmd`" dsho `"$Artifacts\shim\dsho.def`"" | Out-Host
+  }
+  if ($LASTEXITCODE -ne 0) { throw 'dsho build failed' }
+  New-Item -ItemType Directory -Force (Join-Path $files 'sherpa-onnx') | Out-Null
+  & "$scripts\patch-imports.ps1" -File $ort -Out (Join-Path $files 'sherpa-onnx\onnxruntime.dll') -Rename @{ 'kernel32.dll' = 'dsho.dll'; 'dxgi.dll' = 'dsho.dll'; 'api-ms-win-core-path-l1-1-0.dll' = 'dsho.dll' } | Out-Host
+  Add-Entry 'sherpa-onnx-win-x64/onnxruntime.dll' 'files/sherpa-onnx/onnxruntime.dll' (Sha256 $ort)
+  Add-Entry 'sherpa-onnx-win-x64/dsho.dll' (Stage (Join-Path $Artifacts 'shim\dsho.dll') 'sherpa-onnx\dsho.dll') $null
+} else {
+  Write-Warning 'the reference tree has no sherpa-onnx-win-x64; skipping voice input'
 }
-if ($LASTEXITCODE -ne 0) { throw 'dsho build failed' }
-New-Item -ItemType Directory -Force (Join-Path $files 'sherpa-onnx') | Out-Null
-& "$scripts\patch-imports.ps1" -File $ort -Out (Join-Path $files 'sherpa-onnx\onnxruntime.dll') -Rename @{ 'kernel32.dll' = 'dsho.dll'; 'dxgi.dll' = 'dsho.dll'; 'api-ms-win-core-path-l1-1-0.dll' = 'dsho.dll' } | Out-Host
-Add-Entry 'sherpa-onnx-win-x64/onnxruntime.dll' 'files/sherpa-onnx/onnxruntime.dll' (Sha256 $ort)
-Add-Entry 'sherpa-onnx-win-x64/dsho.dll' (Stage (Join-Path $Artifacts 'shim\dsho.dll') 'sherpa-onnx\dsho.dll') $null
 
 # winpty terminal backend
 & "$scripts\build-pty-winpty.ps1" | Out-Null
