@@ -43,9 +43,14 @@ function Reference([string] $relative) {
   $path
 }
 function Add-Entry([string] $path, [string] $source, [string] $replaces) {
-  if ($SkipReplaces) { $replaces = $null }
   $entry = [ordered]@{ path = "node_modules/$path"; source = $source.Replace('\', '/') }
-  if ($replaces) { $entry.replaces = $replaces }
+  if ($SkipReplaces) {
+    # `replaces: null` tells the runtime to overwrite by path. Omitting the key instead would
+    # mean "this is a new path", which collides with the file the runtime already installed.
+    $entry.replaces = $null
+  } elseif ($replaces) {
+    $entry.replaces = $replaces
+  }
   $entries.Add($entry)
 }
 function Stage([string] $from, [string] $name) {
