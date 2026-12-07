@@ -5,8 +5,11 @@ param(
   [Parameter(Mandatory)] [string] $OutTsv
 )
 $ErrorActionPreference = 'Stop'
-$dumpbin = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC' -Recurse -Filter dumpbin.exe |
+# The edition differs between images (Community on a workstation, Enterprise on the runners),
+# so the lookup cannot name one.
+$dumpbin = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\*\*\VC\Tools\MSVC' -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue |
   Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1 -ExpandProperty FullName
+if (-not $dumpbin) { throw 'dumpbin.exe not found under any Visual Studio installation' }
 
 $dll = $null
 $sect = 'static'
