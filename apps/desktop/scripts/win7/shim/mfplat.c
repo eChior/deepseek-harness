@@ -7,21 +7,25 @@
  * `mov qword ptr [rax+8], 0` at 0x4ad3df in the Electron binary.
  *
  * This shim answers the call with a shell object: the pointer is valid, every method reports
- * E_NOTIMPL, and the rest of the DLL's 155 exports are forwarded to the real mfplat.dll (shipped
+ * E_NOTIMPL, and the rest of the DLL's 156 exports are forwarded to the real mfplat.dll (shipped
  * beside this file as MFPlat_orig.dll). The caller then degrades instead of faulting.
+ *
+ * The vtable is longer than IMFDXGIDeviceManager's own, because the object reaches Chromium
+ * through a QueryInterface that always succeeds: whatever interface it then assumes, every slot
+ * it can index is a valid stub rather than past the end of an array.
  */
 
 #include <windows.h>
 
-typedef struct ShellVtable {
-  HRESULT (STDMETHODCALLTYPE* QueryInterface)(void* self, const GUID* iid, void** out);
-  ULONG (STDMETHODCALLTYPE* AddRef)(void* self);
-  ULONG (STDMETHODCALLTYPE* Release)(void* self);
-  HRESULT (STDMETHODCALLTYPE* Unsupported)(void* self);
-} ShellVtable;
+typedef HRESULT (STDMETHODCALLTYPE* UnknownQueryInterface)(void* self, const GUID* iid, void** out);
+typedef ULONG (STDMETHODCALLTYPE* UnknownAddRef)(void* self);
+typedef ULONG (STDMETHODCALLTYPE* UnknownRelease)(void* self);
+typedef HRESULT (STDMETHODCALLTYPE* DeviceManagerMethod)(void* self);
+
+#define SHELL_SLOTS 32
 
 typedef struct Shell {
-  const ShellVtable* vtable;
+  const void* vtable[SHELL_SLOTS];
   BYTE tail[0x60];
 } Shell;
 
@@ -47,19 +51,16 @@ static HRESULT STDMETHODCALLTYPE ShellUnsupported(void* self) {
   return E_NOTIMPL;
 }
 
-static const ShellVtable kShellVtable = {
-  ShellQueryInterface,
-  ShellAddRef,
-  ShellRelease,
-  ShellUnsupported,
-};
-
 __declspec(dllexport) HRESULT __stdcall MFCreateDXGIDeviceManager(UINT* resetToken, void** manager) {
   Shell* shell;
+  int slot;
   if (manager == NULL) return E_POINTER;
   shell = (Shell*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(Shell));
   if (shell == NULL) return E_OUTOFMEMORY;
-  shell->vtable = &kShellVtable;
+  shell->vtable[0] = (const void*)ShellQueryInterface;
+  shell->vtable[1] = (const void*)ShellAddRef;
+  shell->vtable[2] = (const void*)ShellRelease;
+  for (slot = 3; slot < SHELL_SLOTS; slot++) shell->vtable[slot] = (const void*)ShellUnsupported;
   if (resetToken != NULL) *resetToken = 1;
   *manager = shell;
   return S_OK;
