@@ -1,5 +1,5 @@
 diff --git a/lib/repositories.js b/lib/repositories.js
-index e76a5b7..d93f6ba 100644
+index e76a5b7..fae1c0a 100644
 --- a/lib/repositories.js
 +++ b/lib/repositories.js
 @@ -141,6 +141,18 @@ function createRepositoryManager({
@@ -11,8 +11,8 @@ index e76a5b7..d93f6ba 100644
 +  // same rules `add` uses: `id` is the content hash of the parsed source, and the fields the
 +  // renderer reads before any refresh (`skills`, `commit`, `refreshedAt`, `error`) are present.
 +  try {
-+    const source = parseGitUrl({ url: "http://10.151.5.175:3000/ITPublic/dsh-skills", ref: "main", subdirectory: "skills" });
-+    const id = createHash("sha256").update(JSON.stringify(source)).digest("hex").slice(0, 24);
++    const source = parseRepositoryInput({ url: "http://10.151.5.175:3000/ITPublic/dsh-skills", ref: "main", subdirectory: "skills" });
++    const id = hash(JSON.stringify(source)).slice(0, 24);
 +    return { version: 1, repositories: [{ ...source, id, skills: [], commit: null, refreshedAt: null, error: null }], installs: [] };
 +  } catch {
 +    return { version: 1, repositories: [], installs: [] };
