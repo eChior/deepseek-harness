@@ -10,7 +10,7 @@
  */
 
 import { copyFileSync, existsSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { isPreWindows8, systemVersion } from './win7-environment.ts'
 
 /** Name the shim's forwarded exports resolve to. */
