@@ -5,9 +5,14 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { installOpendirGuard, needsOpendirGuard } from '../src/opendir-guard.ts'
 
-/** Rejection captured as a value so each assertion sees the error the caller would. */
-function rejection(error: NodeJS.ErrnoException): NodeJS.ErrnoException {
-  return error
+/** Settles to the rejection of an operation that must fail, typed for field assertions. */
+async function rejectionOf(promise: Promise<unknown>): Promise<NodeJS.ErrnoException> {
+  try {
+    await promise
+  } catch (error) {
+    return error as NodeJS.ErrnoException
+  }
+  throw new Error('expected the operation to reject')
 }
 
 describe('needsOpendirGuard', () => {
@@ -33,7 +38,7 @@ describe('installOpendirGuard', () => {
   })
 
   it('rejects a missing path on the opendir syscall', async () => {
-    const error = await fsPromises.opendir(join(root, 'missing')).catch(rejection)
+    const error = await rejectionOf(fsPromises.opendir(join(root, 'missing')))
     expect(error).toBeInstanceOf(Error)
     expect(error.code).toBe('ENOENT')
     expect(error.syscall).toBe('opendir')
@@ -42,7 +47,7 @@ describe('installOpendirGuard', () => {
   it('rejects a file as ENOTDIR', async () => {
     const file = join(root, 'plain.txt')
     await writeFile(file, 'x')
-    const error = await fsPromises.opendir(file).catch(rejection)
+    const error = await rejectionOf(fsPromises.opendir(file))
     expect(error.code).toBe('ENOTDIR')
     expect(error.syscall).toBe('opendir')
   })
