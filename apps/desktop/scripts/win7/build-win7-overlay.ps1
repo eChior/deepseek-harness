@@ -169,10 +169,15 @@ foreach ($name in '@vscode/ripgrep', '@vscode/ripgrep-win32-x64', 'sharp', '@img
 
 # MFPlat.dll: Windows 7 has no MFCreateDXGIDeviceManager, and Chromium writes through the null
 # pointer the delay loader hands back. The shim forwards the other 156 exports to MFPlat_orig.dll
-# (the system DLL copied beside it) and answers that one call with a shell object.
+# and answers that one call with a shell object.
+#
+# MFPlat_orig.dll is deliberately NOT taken from this machine: it is the build runner's own
+# mfplat.dll (Windows Server 2022/2025), it imports API Windows 7 does not have, and a loader that
+# cannot resolve it fails the whole shim — which puts the null pointer right back. The Host copies
+# the target system's own System32\mfplat.dll into place on startup instead
+# (apps/desktop/src/win7-mfplat.ts), so the forwarded exports are the ones Windows 7 shipped.
 $mfplat = Join-Path $Out 'mfplat'
 New-Item -ItemType Directory -Force $mfplat | Out-Null
-Copy-Item (Join-Path $env:SystemRoot 'System32\mfplat.dll') (Join-Path $mfplat 'MFPlat_orig.dll') -Force
 cmd /c "`"$scripts\build-mfplat.cmd`" `"$mfplat`"" | Out-Host
 if (-not (Test-Path (Join-Path $mfplat 'MFPlat.dll'))) { throw 'MFPlat.dll build failed' }
 

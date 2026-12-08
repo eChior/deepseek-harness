@@ -32,6 +32,24 @@ interface NodeZstdPrivateState {
 
 type NodeZstdPrivateStream = ReturnType<typeof createZstdDecompress> & NodeZstdPrivateState
 
+/**
+ * Whether this runtime may use Node's private Zstd stream handle.
+ *
+ * The handle contract is unversioned Node internals. Windows 7 hosts the same
+ * Node build behind Electron's `--expose-internals` launch, but its zlib
+ * binding faults inside `writeSync` rather than raising, so the optimized path
+ * stays off below Windows 10 and the public API decodes instead.
+ *
+ * @returns false where the private path has not been exercised.
+ */
+function mayUsePrivateHandle(): boolean {
+  if (process.platform !== 'win32') return true
+  const read: unknown = Reflect.get(process, 'getSystemVersion')
+  if (typeof read !== 'function') return true
+  const major = Number.parseInt(String((read as () => string).call(process)), 10)
+  return Number.isFinite(major) ? major >= 10 : true
+}
+
 /** Return the stream with its observed private Node contract, or reject that optimization. */
 function privateZstdStream(
   stream: ReturnType<typeof createZstdDecompress>,
@@ -81,6 +99,7 @@ export class NodePrivateZstdFrameDecoder implements ZstdFrameDecoder {
    * @returns a shared decoder, or `undefined` when callers must use the public fallback.
    */
   static create(): NodePrivateZstdFrameDecoder | undefined {
+    if (!mayUsePrivateHandle()) return undefined
     const stream = createZstdDecompress({ chunkSize: DECODE_CHUNK_SIZE })
     const privateAccess = privateZstdStream(stream)
     /* v8 ignore next -- reached only when a supported Node release changes its private stream shape. */

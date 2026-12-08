@@ -24,10 +24,15 @@ typedef HRESULT (STDMETHODCALLTYPE* DeviceManagerMethod)(void* self);
 
 #define SHELL_SLOTS 32
 
+/* A COM object starts with the pointer to its vtable, not with the vtable itself: the caller
+ * reads the first field as `lpVtbl` and indexes it, so an inlined array makes it dereference
+ * ShellQueryInterface's machine code as a function pointer. */
 typedef struct Shell {
-  const void* vtable[SHELL_SLOTS];
+  const void** vtable;
   BYTE tail[0x60];
 } Shell;
+
+static void* shell_vtable[SHELL_SLOTS];
 
 static HRESULT STDMETHODCALLTYPE ShellQueryInterface(void* self, const GUID* iid, void** out) {
   (void)iid;
@@ -53,22 +58,25 @@ static HRESULT STDMETHODCALLTYPE ShellUnsupported(void* self) {
 
 __declspec(dllexport) HRESULT __stdcall MFCreateDXGIDeviceManager(UINT* resetToken, void** manager) {
   Shell* shell;
-  int slot;
   if (manager == NULL) return E_POINTER;
   shell = (Shell*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(Shell));
   if (shell == NULL) return E_OUTOFMEMORY;
-  shell->vtable[0] = (const void*)ShellQueryInterface;
-  shell->vtable[1] = (const void*)ShellAddRef;
-  shell->vtable[2] = (const void*)ShellRelease;
-  for (slot = 3; slot < SHELL_SLOTS; slot++) shell->vtable[slot] = (const void*)ShellUnsupported;
+  shell->vtable = shell_vtable;
   if (resetToken != NULL) *resetToken = 1;
   *manager = shell;
   return S_OK;
 }
 
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
+  int slot;
   (void)module;
-  (void)reason;
   (void)reserved;
+  if (reason == DLL_PROCESS_ATTACH) {
+    /* Single-threaded by definition, and the table never changes afterwards. */
+    shell_vtable[0] = (void*)ShellQueryInterface;
+    shell_vtable[1] = (void*)ShellAddRef;
+    shell_vtable[2] = (void*)ShellRelease;
+    for (slot = 3; slot < SHELL_SLOTS; slot++) shell_vtable[slot] = (void*)ShellUnsupported;
+  }
   return TRUE;
 }

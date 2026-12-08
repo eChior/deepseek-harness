@@ -234,6 +234,26 @@ describe('Zstandard frame structure', () => {
     decoder.close()
   })
 
+  it.each([
+    ['windows below 10', 'win32', '6.1.7601', undefined],
+    ['windows 10', 'win32', '10.0.19045', NodePrivateZstdFrameDecoder],
+    ['windows without a version probe', 'win32', undefined, NodePrivateZstdFrameDecoder],
+    ['a non-windows platform', 'linux', undefined, NodePrivateZstdFrameDecoder],
+  ] as const)('gates the private handle on %s', (_label, platform, systemVersion, expected) => {
+    const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')!
+    Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+    if (systemVersion !== undefined) Reflect.set(process, 'getSystemVersion', () => systemVersion)
+    try {
+      const decoder = NodePrivateZstdFrameDecoder.create()
+      if (expected === undefined) expect(decoder).toBeUndefined()
+      else expect(decoder).toBeInstanceOf(expected)
+      decoder?.close()
+    } finally {
+      Object.defineProperty(process, 'platform', platformDescriptor)
+      Reflect.deleteProperty(process, 'getSystemVersion')
+    }
+  })
+
   it('enforces decoder lifecycle and checksum errors through both implementations', async () => {
     const frame = await compressZstdFrame('frame\n')
     const range = [{ start: 0, end: frame.length }]
