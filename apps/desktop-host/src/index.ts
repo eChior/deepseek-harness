@@ -1,5 +1,8 @@
 /** Launch the Desktop profile through the Web application and report its URL to Electron. */
 
+// First import on purpose: modules capture `fs.opendir` when they evaluate, so the guard has to
+// replace it before any of them load.
+import './opendir-guard.ts'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { inspect } from 'node:util'
