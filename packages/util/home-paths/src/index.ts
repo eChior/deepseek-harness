@@ -4,7 +4,7 @@
  * @module @deepseek-ai/dsh-home-paths
  */
 
-import { opendir, realpath } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
@@ -37,10 +37,17 @@ export async function canonicalizeWatchPath(path: string): Promise<string> {
     try {
       const canonical = await realpath(current)
       if (missing.length > 0) {
-        // A Windows file-as-parent probe reports ENOENT. Opening the resolved
-        // ancestor preserves the cross-platform directory requirement.
-        const directory = await opendir(canonical)
-        await directory.close()
+        // A Windows file-as-parent probe reports ENOENT. Checking the resolved
+        // ancestor preserves the cross-platform directory requirement without
+        // taking a directory handle, which keeps native watchers and their
+        // handle lifetime out of this path.
+        const ancestor = await stat(canonical)
+        if (!ancestor.isDirectory()) {
+          throw Object.assign(
+            new Error(`ENOTDIR: not a directory, open '${canonical}'`),
+            { code: 'ENOTDIR' as const, path: canonical },
+          )
+        }
       }
       return join(canonical, ...missing.reverse())
     } catch (error) {
