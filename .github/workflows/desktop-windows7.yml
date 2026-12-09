@@ -17,6 +17,8 @@ on:
       - win7
     paths:
       - 'apps/desktop/**'
+      # The Host process the shell spawns: its entry is what the installer carries.
+      - 'apps/desktop-host/**'
       - 'packages/**'
       - '.github/workflows/**'
       - 'package.json'
