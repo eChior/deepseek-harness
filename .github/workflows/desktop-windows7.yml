@@ -187,6 +187,12 @@ jobs:
           # packaging checks see two applications and a stray unpacked tree.
           New-Item -ItemType Directory -Path $electron -Force | Out-Null
           Copy-Item -Path (Join-Path $target 'DeepSeek Harness.exe') -Destination (Join-Path $electron 'electron.exe')
+          # Node 24.20.0's diagnostics_channel::Channel::Get writes through a NULL BaseObjectPtr
+          # (0xC0000005 at exe+0x4AD3DF). Upstream fixed the lifetime only in 24.21.0
+          # (nodejs/node#65158), which no Windows 7 Electron carries, so guard the two writes
+          # in the binary itself. The script verifies the exact bytes and refuses a foreign exe.
+          & (Join-Path $env:GITHUB_WORKSPACE 'apps\desktop\scripts\win7\patch-diagnostics-channel.ps1') `
+            -File (Join-Path $electron 'electron.exe')
           foreach ($pattern in @('*.dll', '*.pak', '*.bin', '*.dat', '*.json', '*.html')) {
             Get-ChildItem -Path $target -Filter $pattern -File | Copy-Item -Destination $electron
           }
