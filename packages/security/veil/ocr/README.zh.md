@@ -52,7 +52,7 @@ stdout 显式用 UTF-8，而不是控制台代码页：Windows 进程若按 ANSI
       "text": "华润三九众益制药有限公司",
       "box": { "x1": 24, "y1": 16, "x2": 216.2, "y2": 18, "x3": 216, "y3": 39, "x4": 23.8, "y4": 37 },
       "detectionScore": 0.8486,
-      "recognitionScore": 38.536,
+      "recognitionScore": 0.982,
       "classificationScore": 0.9999,
       "rotationDegrees": 0,
       "characters": []
@@ -62,8 +62,9 @@ stdout 显式用 UTF-8，而不是控制台代码页：Windows 进程若按 ANSI
 ```
 
 `box` 是输入图片像素里的四个角，从左上的角开始顺时针。`detectionScore` 和
-`classificationScore` 是 0–1 的置信度；`recognitionScore` 是识别器的原始分数，
-不归一化，只适合相对比较。`--chars` 让每行多一个 `characters` 数组，每个字符
+`classificationScore` 是 0–1 的置信度；`recognitionScore` 自 SimdPaddleOCR 2.1
+起是融合 CTC 的 softmax 概率（0–1），可以直接当置信度看；更早的版本才是不
+归一化的原始分数。`--chars` 让每行多一个 `characters` 数组，每个字符
 带 `text`、`score` 和自己的 `box`；它隐含 `--json`，因为纯文本放不下这些坐标。
 `--backend=cpu|vulkan|metal` 与 `DSH_OCR_BACKEND` 等价，参数优先。
 
@@ -105,7 +106,7 @@ dotnet publish -c Release -r linux-arm64 --self-contained true `
 不能打开的是 `IncludeNativeLibrariesForSelfExtract`：它和压缩一起用时，
 产出的可执行文件能启动、什么都不输出、然后 exit 0——SkiaSharp 的原生库就是
 过不了自解压的那一部分，而且失败是静默的。把原生库留在可执行文件旁边，压缩
-就是安全的；裁剪再把没裁剪时的 84MB 降到 19MB，裁剪版在发布前拿真实截图跑过，
+就是安全的；裁剪再把没裁剪时的 84MB 降到 23MB，裁剪版在发布前拿真实截图跑过，
 `TrimMode=partial` 是保住 PaddleOCR 反射路径的那一档。发布物是一个 zip，装
 两个文件：
 
@@ -116,26 +117,27 @@ tar -a -c -f dsh-ocr-linux-arm64.zip -C out/linux-arm64 dsh-ocr libSkiaSharp.so
 
 ## 跑在哪块设备上
 
-默认在 CPU 上跑，机器上有一块确实更快的 GPU 时就用 GPU。这个工具读到的第一张
-图会两种都测一遍——CPU 对 Vulkan——把更快的那个写进缓存文件，之后每次调用只
-加载一次模型。实测比设备名可靠：核显经常是更慢的那一个，而且每台机器的数字都
-不一样。
+默认自动测速：这台机器读到的第一张图会用两种后端各跑一遍——CPU 对 Vulkan——把
+更快的那个写进缓存文件，之后每次调用只加载一次模型。实测比设备名可靠：核显经常
+是更慢的那一个，而且每台机器的数字都不一样。
 
-缓存按这个顺序找地方写：`DSH_OCR_CACHE` 指定的路径、可执行文件旁边、
-`%TEMP%`。先写可执行文件旁边是有原因的：从受限的宿主子进程里启动时，`%TEMP%`
-可能不可写，而缓存一次都没写成过的时候，每次调用都会重新双测，一张图就成了
-1.7–2 秒。三个位置都写不进去才在 stderr 上报告一行
-`backend cache write failed on every candidate path`。
+缓存按这个顺序找地方写：`DSH_OCR_CACHE` 指定的路径、可执行文件旁边、`%TEMP%`。
+三个位置都写不进去才在 stderr 上报告一行
+`backend cache write failed on every candidate path`；那种情况下每次调用都会重新
+双测，一张图就成了 1.7–2 秒。
 
-写这份文档的那台机器（AMD Radeon 780M 核显）上，一次性调用（进程启动、
-解码、加载模型、识别）CPU 约 640 ms，Vulkan 约 770 ms，所以它选了 CPU。
-常驻模式下第一张仍要付出进程启动与模型加载（约 1 s，含一次协议探测），
-之后每张只做识别，1440×900 的截图约 85 ms——与上游基准里同档设备的量级
-一致。独显则相反，快好几倍。带 Mali GPU 的麒麟机器同样按实测决定；没有
-Vulkan 加载器的机器留在 CPU 上，stdout 上不会多一个字。
+测量口径是“一次完整调用”（进程启动、解码、加载模型、识别），也就是用户真正在等
+的时间。它有一个已知偏差：第二个被测的后端受益于第一轮已经读进页缓存的文件，所
+以边缘情况下结果会摇摆——尤其当显卡驱动把 Vulkan 管线缓存下来之后，Vulkan 的测
+速会变快，而新进程的实际首张仍要付出引擎初始化的成本。写这份文档的机器（AMD
+Radeon 780M 核显）上，一次性调用 CPU 约 550–1050 ms（随图大小），Vulkan 在需要
+编译 shader 时约 1450 ms、驱动缓存后约 660–820 ms。`--backend=cpu|vulkan|metal`
+和 `DSH_OCR_BACKEND` 可以跳过测量，生产环境想要稳定就用它定点。
 
-`DSH_OCR_BACKEND=cpu|vulkan|metal` 和 `--backend` 可以跳过实测。选中的后端只
-报到 stderr，从不写 stdout，所以对宿主机的契约没有变化。
+常驻模式下第一张仍要付出进程启动与模型加载（约 1 s），之后每张只做识别，
+1440×900 的截图约 85–95 ms。带 Mali GPU 的麒麟机器留在 CPU 上；没有 Vulkan 加
+载器的机器也留在 CPU 上，stdout 上不会多一个字。选中的后端只报到 stderr，从不
+写 stdout，所以对宿主机的契约没有变化。
 
 ## 发布
 

@@ -14,13 +14,18 @@ Console.OutputEncoding = new UTF8Encoding(false);
 
 // Which device runs the kernels.
 //
-// The library's own `Auto` keeps a device it measured as slower on the CPU, but
-// that judgement is per device type rather than per machine: on a laptop whose
-// only adapter is an integrated GPU it still selects Vulkan, and Vulkan there
-// measured twice as slow as the CPU. This tool therefore measures once, on the
-// first image it ever reads, and remembers the winner; every later call pays a
-// single model load. `DSH_OCR_BACKEND=cpu|vulkan|metal` skips the measurement
-// for a machine whose operator knows better.
+// The first image a machine ever reads decides: both devices load the model and
+// run that image, the faster one is remembered in a cache file, and every later
+// call loads a single model. Measuring is the default because a device name is
+// not a prediction — an integrated GPU is often the slower choice, and the
+// numbers differ per machine.
+//
+// Both devices are warmed on a blank bitmap before the timed runs. Without that
+// warm-up the second device always looks faster: the first run pays for the
+// process's file warm-up and JIT, the second inherits it. That is exactly how an
+// integrated Vulkan adapter got picked over a CPU that was twice as fast.
+//
+// `DSH_OCR_BACKEND=cpu|vulkan|metal` and `--backend=` pin a device instead.
 OcrBackend? Named(string? requested) => requested?.Trim().ToLowerInvariant() switch
 {
     "cpu" => OcrBackend.Cpu,
@@ -168,9 +173,9 @@ PaddleOcrResult Run(PaddleOcrAll ocr, SKBitmap bitmap)
             new ReadOnlySpan<byte>((byte*)bitmap.GetPixels(), bitmap.RowBytes * bitmap.Height),
             bitmap.Width,
             bitmap.Height,
-            returnCtcAlignment: withChars,
             sourceStride: bitmap.RowBytes,
-            format: ImagePixelFormat.Bgra32);
+            format: ImagePixelFormat.Bgra32,
+            options: withChars ? new PaddleOcrRunOptions { ReturnCtcAlignment = true } : null);
     }
 }
 
@@ -201,8 +206,8 @@ PaddleOcrResult Run(PaddleOcrAll ocr, SKBitmap bitmap)
     }
 }
 
-// The machine-readable form. `recognitionScore` is the recognizer's raw score,
-// not a probability, so it is reported as-is rather than dressed up as a
+// The machine-readable form. `recognitionScore` is the fused CTC softmax
+// probability (0..1) since Sdcb.SimdPaddleOCR 2.1, so it reads directly as a
 // confidence. Coordinates are in the input image's pixels.
 string ToJson(PaddleOcrResult result, OcrBackend backend, double milliseconds, SKBitmap bitmap)
 {
@@ -319,46 +324,12 @@ using (source)
         ?? Named(Environment.GetEnvironmentVariable("DSH_OCR_BACKEND"))
         ?? Remembered();
 
-    if (fixedBackend is OcrBackend known)
+    (PaddleOcrAll ocr, OcrBackend used, PaddleOcrResult result, double milliseconds) =
+        Choose(bitmap, fixedBackend, measure: fixedBackend is null);
+    using (ocr)
     {
-        (PaddleOcrAll ocr, OcrBackend used, PaddleOcrResult result, double milliseconds) = LoadOne(bitmap, known);
-        using (ocr)
-        {
-            Console.Error.WriteLine($"backend={FormatBackend(used)} ({milliseconds:F0} ms)");
-            Write(result, used, milliseconds, bitmap);
-        }
-        return 0;
-    }
-
-    (PaddleOcrAll Ocr, PaddleOcrResult Result, double Milliseconds) cpu = LoadAndRun(bitmap, OcrBackend.Cpu);
-    (PaddleOcrAll Ocr, PaddleOcrResult Result, double Milliseconds)? gpu = null;
-    try
-    {
-        gpu = LoadAndRun(bitmap, OcrBackend.Vulkan);
-    }
-    catch (Exception error) when (error is not OutOfMemoryException)
-    {
-        // No Vulkan loader, no device that can run the kernels, or a driver
-        // that returns garbage (Kirin's Mali stack produces NaN logits): the
-        // CPU result is what this machine reads images with, and that is not a
-        // failure.
-        Console.Error.WriteLine($"vulkan unavailable: {error.GetType().Name}: {error.Message}");
-    }
-
-    if (gpu is { } faster && faster.Milliseconds < cpu.Milliseconds)
-    {
-        cpu.Ocr.Dispose();
-        Remember(OcrBackend.Vulkan);
-        Console.Error.WriteLine($"backend=vulkan ({faster.Milliseconds:F0} ms vs cpu {cpu.Milliseconds:F0} ms)");
-        using (faster.Ocr) Write(faster.Result, OcrBackend.Vulkan, faster.Milliseconds, bitmap);
-    }
-    else
-    {
-        gpu?.Ocr.Dispose();
-        Remember(OcrBackend.Cpu);
-        string note = gpu is { } slower ? $", vulkan {slower.Milliseconds:F0} ms" : string.Empty;
-        Console.Error.WriteLine($"backend=cpu ({cpu.Milliseconds:F0} ms{note})");
-        using (cpu.Ocr) Write(cpu.Result, OcrBackend.Cpu, cpu.Milliseconds, bitmap);
+        Console.Error.WriteLine($"backend={FormatBackend(used)} ({milliseconds:F0} ms)");
+        Write(result, used, milliseconds, bitmap);
     }
 }
 
@@ -390,7 +361,6 @@ void Write(PaddleOcrResult result, OcrBackend backend, double milliseconds, SKBi
     {
         Console.Error.WriteLine(
             $"backend {FormatBackend(backend)} failed ({error.GetType().Name}: {error.Message}); falling back to cpu");
-        Remember(OcrBackend.Cpu);
         (PaddleOcrAll ocr, PaddleOcrResult result, double ms) = LoadAndRun(bitmap, OcrBackend.Cpu);
         return (ocr, OcrBackend.Cpu, result, ms);
     }
@@ -412,9 +382,8 @@ void Write(PaddleOcrResult result, OcrBackend backend, double milliseconds, SKBi
     // A server reads many images, so the first one must not pay for a Vulkan
     // measurement it may not even use — on an integrated GPU that measurement
     // alone is several seconds. Without a remembered backend it therefore
-    // starts on the CPU; an operator who knows better pins one with
-    // `DSH_OCR_BACKEND`. The one-shot path still measures, because there every
-    // call is the first call and nothing would be remembered otherwise.
+    // starts on the CPU; the one-shot path measures instead, so its single
+    // image is also the comparison.
     if (!measure)
     {
         (PaddleOcrAll ocr, PaddleOcrResult result, double ms) = LoadAndRun(bitmap, OcrBackend.Cpu);

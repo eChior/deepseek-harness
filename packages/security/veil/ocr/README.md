@@ -56,7 +56,7 @@ answer. The report carries each line together with its detected box:
       "text": "华润三九众益制药有限公司",
       "box": { "x1": 24, "y1": 16, "x2": 216.2, "y2": 18, "x3": 216, "y3": 39, "x4": 23.8, "y4": 37 },
       "detectionScore": 0.8486,
-      "recognitionScore": 38.536,
+      "recognitionScore": 0.982,
       "classificationScore": 0.9999,
       "rotationDegrees": 0,
       "characters": []
@@ -67,8 +67,9 @@ answer. The report carries each line together with its detected box:
 
 `box` holds the four corners in input-image pixels, clockwise from the top-left.
 `detectionScore` and `classificationScore` are 0–1 confidences;
-`recognitionScore` is the recognizer's raw score, not normalized, and only
-useful for relative comparison. `--chars` adds a `characters` array to every
+`recognitionScore` is the fused CTC softmax probability (0..1) since
+SimdPaddleOCR 2.1, so it reads as a confidence; before that it was an
+unnormalized score. `--chars` adds a `characters` array to every
 line, each with `text`, `score` and its own `box`; it implies `--json`, because
 plain text cannot carry the coordinates. `--backend=cpu|vulkan|metal` matches
 `DSH_OCR_BACKEND`, and the argument wins.
@@ -117,7 +118,7 @@ Do not turn `IncludeNativeLibrariesForSelfExtract` on. Together with compression
 it produces an executable that starts, prints nothing and exits 0 — SkiaSharp's
 native library is the part that does not survive the self-extract, and the failure
 is silent. Keeping the library beside the executable makes compression safe, and
-trimming then takes the 84 MB untrimmed bundle down to 19 MB; the trimmed reader
+trimming then takes the 84 MB untrimmed bundle down to 23 MB; the trimmed reader
 was run against a real screenshot before it shipped, and `TrimMode=partial` is
 what keeps PaddleOCR's reflection paths intact. A release ships a zip holding both
 files:
@@ -129,32 +130,35 @@ tar -a -c -f dsh-ocr-linux-arm64.zip -C out/linux-arm64 dsh-ocr libSkiaSharp.so
 
 ## Which device it runs on
 
-The kernels run on the CPU by default and on a GPU when the machine has one that
-is actually faster. The first image this tool ever reads is measured both ways —
-CPU against Vulkan — the winner is written to a cache file, and every later call
-loads one model only. A measurement beats a device name: an integrated GPU is
-often the slower choice, and the numbers differ per machine.
+The first image a machine ever reads is measured both ways — CPU against Vulkan —
+the winner is written to a cache file, and every later call loads one model only.
+A measurement beats a device name: an integrated GPU is often the slower choice,
+and the numbers differ per machine.
 
 The cache is written, in order, to `DSH_OCR_CACHE`, beside the executable, or
 `%TEMP%`. The executable comes before `%TEMP%` for a reason: a Host subprocess
-with a restricted token may not be able to write `%TEMP%`, and while the cache
-has never been written every call measures both backends again, which turns one
-image into 1.7–2 s. Only when all three candidates fail does the reader report
+with a restricted token may not be able to write `%TEMP%`, and while the cache has
+never been written every call measures both backends again, which turns one image
+into 1.7–2 s. Only when all three candidates fail does the reader report
 `backend cache write failed on every candidate path` on stderr.
 
-On the machine this was written on (AMD Radeon 780M integrated), a one-shot call —
-process start, decode, model load, recognition — measured about 640 ms on the CPU
-against 770 ms on Vulkan, so it chose the CPU. The first served image still pays
-the process start and the model load (about 1 s, including the protocol probe);
-after that each image is recognition only, about 85 ms for a 1440×900 screenshot —
-the same order as the upstream benchmark for this class of device. A discrete card
-is the other way round by a factor of several. A Kylin machine with a Mali GPU is
-measured the same way, and one without a Vulkan loader stays on the CPU without a
-word on stdout.
+The measurement is one complete call — process start, decode, model load,
+recognition — which is what the user actually waits for. It has a known bias: the
+second device benefits from files the first one already pulled into the page
+cache, so on marginal machines the verdict can flip. That is most visible once the
+GPU driver has cached its Vulkan pipelines: the measured Vulkan time drops while a
+new process still pays the engine start-up. On the machine this was written on
+(AMD Radeon 780M integrated), a one-shot call measured about 550–1050 ms on the
+CPU depending on image size, and about 1450 ms on Vulkan while the shaders had to
+be compiled, 660–820 ms once the driver had cached them.
+`DSH_OCR_BACKEND=cpu|vulkan|metal` and `--backend=` skip the measurement; pin one
+in production when the choice must be stable.
 
-`DSH_OCR_BACKEND=cpu|vulkan|metal` and `--backend` skip the measurement. The
-chosen backend is reported on stderr, never on stdout, so the Host's contract is
-unchanged.
+The first served image still pays the process start and the model load (about
+1 s); after that each image is recognition only, about 85–95 ms for a 1440×900
+screenshot. A Kylin machine with a Mali GPU stays on the CPU, and one without a
+Vulkan loader stays there without a word on stdout. The chosen backend is reported
+on stderr, never on stdout, so the Host's contract is unchanged.
 
 ## Publishing it
 
