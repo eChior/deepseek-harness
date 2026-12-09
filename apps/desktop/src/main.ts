@@ -3,6 +3,7 @@ import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
 import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
@@ -31,7 +32,7 @@ import {
 import { resolveDesktopPaths } from './paths.ts'
 import { DesktopProjectManager } from './project-manager.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
-import { win7HostEnvironment } from './win7-environment.ts'
+import { isPreWindows8, systemVersion, win7HostEnvironment } from './win7-environment.ts'
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
 import { installDesktopDirectoryPicker } from './directory-picker.ts'
 import { installMicrophonePermissions } from './microphone-permissions.ts'
@@ -273,7 +274,7 @@ app.whenReady().then(async () => {
   // back then, without this distribution's patches; refresh them from the
   // packaged installation so the patched behaviour is what actually runs.
   syncPatchedPlugins({
-    dshRoot: app.isPackaged ? join(app.getAppPath(), 'dsh') : join(app.getAppPath(), '.desktop-build', 'development', 'project'),
+    dshRoot: dshInstallRoot(),
     home,
     log: (message) => { console.info(message) },
   })
@@ -305,15 +306,45 @@ interface RuntimeResources {
   readonly dsh: string
 }
 
+/** Whether this build runs on Windows 7, where the Host needs the bundled standalone Node. */
+function legacyWindows(): boolean {
+  return process.platform === 'win32' && isPreWindows8(systemVersion())
+}
+
+/**
+ * The standalone-Node plus unpacked-dsh bundle the Windows 7 Host runs on. Electron's embedded Node
+ * 24.20.0 crashes the Host on the fs.opendir failure path (the diagnostics_channel lifetime bug fixed
+ * in Node 24.21.0); the bundled standalone Node carries that fix but cannot read app.asar, so it is
+ * used only together with the unpacked dsh tree. Both pieces must be present or neither is used.
+ * @returns The interpreter and dsh root, or undefined outside a Windows 7 build that shipped them.
+ */
+function legacyWindowsBundle(): { node: string; dsh: string } | undefined {
+  if (!app.isPackaged || !legacyWindows()) return undefined
+  const node = join(process.resourcesPath, 'runtime', 'primary-runtime', 'dependencies', 'node', 'bin', 'node.exe')
+  const dsh = join(process.resourcesPath, 'app.asar.unpacked', 'dsh')
+  const hostEntry = join(dsh, 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'lib', 'index.js')
+  return existsSync(node) && existsSync(hostEntry) ? { node, dsh } : undefined
+}
+
+/**
+ * The dsh tree the Host and plugin sync load from.
+ * @returns The unpacked root on Windows 7, otherwise the development project or the in-asar tree.
+ */
+function dshInstallRoot(): string {
+  if (!app.isPackaged) {
+    return process.env.DSH_DESKTOP_DSH_DIR ?? join(app.getAppPath(), '.desktop-build', 'development', 'project')
+  }
+  return legacyWindowsBundle()?.dsh ?? join(app.getAppPath(), 'dsh')
+}
+
 function runtimeResources(): RuntimeResources {
   const development = !app.isPackaged
-  const node = process.execPath
+  const node = legacyWindowsBundle()?.node ?? process.execPath
   const nodeBin = development ? join(app.getAppPath(), 'scripts', 'node-bin') : join(process.resourcesPath, 'runtime', 'bin')
   const pnpm = (development ? process.env.DSH_DESKTOP_PNPM_ENTRY : undefined)
     ?? (development ? join(app.getAppPath(), 'node_modules', 'pnpm', 'bin', 'pnpm.mjs')
       : join(process.resourcesPath, 'runtime', 'pnpm', 'bin', 'pnpm.mjs'))
-  const dsh = (development ? process.env.DSH_DESKTOP_DSH_DIR : undefined)
-    ?? (development ? join(app.getAppPath(), '.desktop-build', 'development', 'project') : join(app.getAppPath(), 'dsh'))
+  const dsh = dshInstallRoot()
   return { node, nodeBin, pnpm, dsh }
 }
 

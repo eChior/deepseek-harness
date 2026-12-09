@@ -100,7 +100,10 @@ export function createElectronBuilderConfig(
     `**/node_modules/@deepseek-ai/libreoffice-kit-${resolvedPlatform}-${resolvedArch}/**/*`,
     // A spawned interpreter cannot read inside app.asar: the write-back script
     // and the image reader have to exist as real files next to the archive.
-    '**/node_modules/@deepseek-ai/dsh-veil/assets/*']
+    '**/node_modules/@deepseek-ai/dsh-veil/assets/*',
+    // The Windows 7 Host runs on the bundled standalone Node, which cannot read app.asar;
+    // the whole dsh tree it loads has to exist as real files beside the archive.
+    ...(legacyWindowsBuild ? ['dsh/**'] : [])]
   const windowsSigner = packagesWindows && !unsigned
     ? createWindowsTokenSigner({
         certificateFile: env.DSH_DESKTOP_WINDOWS_CER_FILE,
