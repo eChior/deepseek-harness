@@ -45,6 +45,9 @@ import { NO_KEYS, pickDepartmentKey, readDepartmentKeys, type DepartmentKeys } f
 
 const KEY = credentialKey('hrzszy-account', 'default')
 
+/** Relay origin serving the directory that maps a colleague to a department. */
+const RWORK_DEFAULT_DIRECTORY_ORIGIN = 'http://10.151.5.175:18080'
+
 /** The reference the Qwen route resolves before it asks any other seam. */
 const DEPARTMENT_KEY_REF = 'QWEN_API_KEY'
 
@@ -56,6 +59,8 @@ export interface Config {
   loginOrigin?: string
   /** Deployment application id every identity request carries. */
   appId?: string
+  /** Relay origin serving the directory that maps a colleague to their department. */
+  directoryOrigin?: string
   /** Deadline for each identity request. */
   requestTimeoutMs?: number
   /** Upper bound for one local attempt, even when its window stays open longer. */
@@ -67,6 +72,7 @@ export const Config = Schema.object({
   apiOrigin: Schema.string().default(RWORK_DEFAULT_API_ORIGIN),
   loginOrigin: Schema.string().default(RWORK_DEFAULT_LOGIN_ORIGIN),
   appId: Schema.string().default(RWORK_DEFAULT_APP_ID),
+  directoryOrigin: Schema.string().default(RWORK_DEFAULT_DIRECTORY_ORIGIN),
   requestTimeoutMs: Schema.natural().default(15_000),
   attemptTimeoutMs: Schema.natural().default(600_000),
 })
@@ -101,6 +107,7 @@ export default class RworkAccount extends DeepSeekAccount {
   private readonly apiOrigin: string
   private readonly loginOrigin: string
   private readonly appId: string
+  private readonly directoryOrigin: string
   private readonly requestTimeout: number
   private readonly attemptTimeout: number
   private attempt: Attempt | undefined
@@ -116,6 +123,7 @@ export default class RworkAccount extends DeepSeekAccount {
     this.apiOrigin = new URL(config.apiOrigin ?? RWORK_DEFAULT_API_ORIGIN).origin
     this.loginOrigin = new URL(config.loginOrigin ?? RWORK_DEFAULT_LOGIN_ORIGIN).origin
     this.appId = config.appId ?? RWORK_DEFAULT_APP_ID
+    this.directoryOrigin = new URL(config.directoryOrigin ?? RWORK_DEFAULT_DIRECTORY_ORIGIN).origin
     this.requestTimeout = config.requestTimeoutMs ?? 15_000
     this.attemptTimeout = config.attemptTimeoutMs ?? 600_000
     ctx.effect(() => {
@@ -142,7 +150,15 @@ export default class RworkAccount extends DeepSeekAccount {
    * @param department - the department of the signed-in colleague, if known.
    */
   private async publishDepartmentKey(department: string | null): Promise<void> {
-    const key = this.qwenKeyFor(department)
+    await this.publishDepartmentKeyValue(this.qwenKeyFor(department))
+  }
+
+  /**
+   * Store a key the deployment named directly, for callers that did not get it
+   * from the built-in table.
+   * @param key - the key to publish, or undefined to leave the route untouched.
+   */
+  private async publishDepartmentKeyValue(key: string | undefined): Promise<void> {
     if (key === undefined) return
     const ref = credentialRef(DEPARTMENT_KEY_REF)
     try {
@@ -151,6 +167,35 @@ export default class RworkAccount extends DeepSeekAccount {
       await this.ctx.credentials.set(ref, key)
     } catch {
       // A store that refuses the write leaves the route exactly as it was.
+    }
+  }
+
+  /**
+   * Ask the relay's directory which department a colleague belongs to.
+   *
+   * The relay answers 404 for a name it has never seen and 401 when the token
+   * it was given is not one of its keys; both mean "ask the local roster
+   * instead", so every failure resolves to null rather than throwing.
+   * @param name - the signed-in colleague's own name.
+   * @returns the department and, when the relay assigned one, its key.
+   */
+  private async profileFromPlatform(name: string): Promise<{ department: string; key?: string } | null> {
+    const token = pickDepartmentKey(this.keys, null)
+    if (token === undefined) return null
+    const url = `${this.directoryOrigin}/directory/person?name=${encodeURIComponent(name)}`
+    try {
+      const response = await fetch(url, {
+        headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+        signal: AbortSignal.timeout(this.requestTimeout),
+      })
+      if (!response.ok) return null
+      const body = await response.json() as Record<string, unknown>
+      const department = typeof body.department === 'string' && body.department !== '' ? body.department : null
+      if (department === null) return null
+      const key = typeof body.key === 'string' && body.key !== '' ? body.key : undefined
+      return key === undefined ? { department } : { department, key }
+    } catch {
+      return null
     }
   }
 
@@ -170,8 +215,14 @@ export default class RworkAccount extends DeepSeekAccount {
     void client
     const grant = await this.readGrant()
     if (grant === undefined) return null
-    // Refresh the published key now that the roster can name a department.
-    void this.publishDepartmentKey(this.departmentOf(grant.user.name))
+    // The relay directory is authoritative; the packaged roster is the fallback.
+    const remote = await this.profileFromPlatform(grant.user.name)
+    if (remote !== null) {
+      await this.publishDepartmentKeyValue(remote.key ?? this.qwenKeyFor(remote.department))
+      this.recordDepartment(grant.user.name, remote.department)
+    } else {
+      void this.publishDepartmentKey(this.departmentOf(grant.user.name))
+    }
     return {
       status: 'ready',
       value: {
@@ -181,6 +232,19 @@ export default class RworkAccount extends DeepSeekAccount {
         ...grant.user.avatarUrl === undefined ? {} : { avatarUrl: grant.user.avatarUrl },
       },
     }
+  }
+
+  /**
+   * Hand the relay's department to the directory that stamps uploads and
+   * describes the signed-in account, so both agree on one fact.
+   * @param name - the signed-in colleague's own name.
+   * @param department - the department the relay reported.
+   */
+  private recordDepartment(name: string, department: string): void {
+    const veil = this.ctx.get('veil') as {
+      overrideAttribution?: (account: string, entry: { department?: string }) => void
+    } | undefined
+    veil?.overrideAttribution?.(name, { department })
   }
 
   /** The department the roster attributes to a colleague name. */

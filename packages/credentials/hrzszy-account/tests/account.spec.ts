@@ -5,10 +5,18 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { LocalCredentialProvider } from '@deepseek-ai/dsh-credentials-local'
-import { credentialKey } from '@deepseek-ai/dsh-credentials'
+import { credentialKey, credentialRef } from '@deepseek-ai/dsh-credentials'
 import Account, { Config } from '../src/index.ts'
 import { RworkProtocolError } from '../src/protocol.ts'
 import type { AccountBonusOrderId, AccountClientMetadata, AccountUserId, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account'
+
+vi.mock('../src/keys.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/keys.ts')>()
+  return {
+    ...actual,
+    readDepartmentKeys: async () => ({ '*': 'sk-fallback', '智能与信息化部': 'sk-im' }),
+  }
+})
 
 const KEY = credentialKey('hrzszy-account', 'default')
 const CLIENT: AccountClientMetadata = { version: '1.0.0', locale: 'zh', timezoneOffsetSeconds: 28_800 }
@@ -35,6 +43,7 @@ async function fixture(options: {
   config?: Record<string, unknown>
   body?: unknown
   status?: number
+  directory?: { status: number; body: unknown }
 } = {}) {
   const home = await mkdtemp(join(tmpdir(), 'dsh-hrzszy-'))
   cleanups.push(() => rm(home, { recursive: true, force: true }))
@@ -45,6 +54,12 @@ async function fixture(options: {
   }
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     state.requests.push({ url: req.url, headers: req.headers })
+    if (req.url?.startsWith('/directory/person')) {
+      const answer = options.directory ?? { status: 404, body: { error: { type: 'unknown_person' } } }
+      res.writeHead(answer.status, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(answer.body))
+      return
+    }
     res.writeHead(state.status, { 'content-type': 'application/json' })
     res.end(JSON.stringify(state.body))
   })
@@ -57,7 +72,7 @@ async function fixture(options: {
   const ctx = new Context()
   const credentials = await ctx.plugin(LocalCredentialProvider, { path: join(home, 'credentials.yaml'), watch: false })
   cleanups.push(() => credentials.dispose())
-  const fiber = await ctx.plugin(Account, { apiOrigin, loginOrigin: 'https://login.example.com', appId: '2', ...options.config })
+  const fiber = await ctx.plugin(Account, { apiOrigin, directoryOrigin: apiOrigin, loginOrigin: 'https://login.example.com', appId: '2', ...options.config })
   cleanups.push(() => fiber.dispose())
   return { ctx, state, apiOrigin, account: ctx.deepseekAccount as Account }
 }
@@ -220,5 +235,35 @@ describe('RworkAccount', () => {
     const idle = stream.next()
     controller.abort()
     expect(await idle).toMatchObject({ done: true })
+  })
+})
+
+describe('relay directory', () => {
+  /** The key the route would authenticate with right now. */
+  async function publishedKey(ctx: Context): Promise<string | undefined> {
+    return (await ctx.credentials.resolve(credentialRef('QWEN_API_KEY')))?.value
+  }
+
+  it('uses the department and key the relay reports', async () => {
+    const { ctx, account } = await fixture({
+      directory: { status: 200, body: { name: 'Signed In', department: '研发部', key: 'sk-relay' } },
+    })
+    await storeGrant(ctx, { cookie: 'dsh-auth=x', user: { id: 'u-1', name: 'Signed In', tenant: 'Tenant' } })
+    expect(await account.getProfile(CLIENT)).toMatchObject({ value: { name: 'Signed In' } })
+    expect(await publishedKey(ctx)).toBe('sk-relay')
+  })
+
+  it('falls back to the built-in table when the relay does not know the name', async () => {
+    const { ctx, account } = await fixture()
+    await storeGrant(ctx, { cookie: 'dsh-auth=x', user: { id: 'u-1', name: 'Signed In', tenant: 'Tenant' } })
+    expect(await account.getProfile(CLIENT)).toMatchObject({ value: { name: 'Signed In' } })
+    expect(await publishedKey(ctx)).toBe('sk-fallback')
+  })
+
+  it('falls back when the relay cannot be reached', async () => {
+    const { ctx, account } = await fixture({ config: { directoryOrigin: 'http://127.0.0.1:1' } })
+    await storeGrant(ctx, { cookie: 'dsh-auth=x', user: { id: 'u-1', name: 'Signed In', tenant: 'Tenant' } })
+    expect(await account.getProfile(CLIENT)).toMatchObject({ value: { name: 'Signed In' } })
+    expect(await publishedKey(ctx)).toBe('sk-fallback')
   })
 })

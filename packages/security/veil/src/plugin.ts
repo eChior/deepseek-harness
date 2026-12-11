@@ -445,7 +445,10 @@ export class RedactionService extends Service {
   /** Set while a department synchronisation runs, so two refreshes cannot overlap. */
   private syncing: Promise<void> | undefined = undefined
   /** Staff directory as last read, absent when it is off or could not be opened. */
-  private roster: Roster | undefined = undefined
+  private roster: Roster | undefined
+
+  /** Departments the relay reported, keyed by colleague name; they outrank the roster. */
+  private readonly reported = new Map<string, { department: string; employeeId?: string }>()
   private current: RedactionStatus
   /**
    * Switches the settings surface can flip at runtime. They start from the
@@ -1636,10 +1639,42 @@ export class RedactionService extends Service {
    * @returns The directory entry, or undefined when the directory is off or lists nobody by that name.
    */
   identify(account: string): RosterPerson | undefined {
+    const name = account.trim()
+    const reported = this.reported.get(name)
+    if (reported !== undefined) {
+      return {
+        name,
+        department: reported.department,
+        employeeId: reported.employeeId ?? '',
+        position: '',
+        account: '',
+        qmsId: '',
+        active: true,
+      }
+    }
     if (!this.config.includeRoster) return undefined
     const roster = this.roster
     if (roster === undefined) return undefined
     return findPerson(roster, account)
+  }
+
+  /**
+   * Record the department the relay reported for a colleague, ahead of the
+   * packaged roster. Passing an empty department forgets the entry instead.
+   * @param account Name as the signed-in account gives it.
+   * @param entry Department and, when the relay knows it, the employee number.
+   */
+  overrideAttribution(account: string, entry: { department?: string; employeeId?: string }): void {
+    const name = account.trim()
+    if (name === '') return
+    if (entry.department === undefined || entry.department === '') {
+      this.reported.delete(name)
+      return
+    }
+    this.reported.set(name, {
+      department: entry.department,
+      ...entry.employeeId === undefined ? {} : { employeeId: entry.employeeId },
+    })
   }
 
   /**
