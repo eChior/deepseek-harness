@@ -15,6 +15,7 @@ on:
   push:
     branches:
       - enhanced
+      - win7
     paths:
       - 'apps/desktop/**'
       - 'packages/**'

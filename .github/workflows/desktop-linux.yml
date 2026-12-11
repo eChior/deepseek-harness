@@ -7,7 +7,7 @@ name: Desktop Linux
 on:
   workflow_dispatch:
   push:
-    branches: [enhanced]
+    branches: [enhanced, win7]
     paths:
       - 'apps/desktop/**'
       - 'packages/**'
