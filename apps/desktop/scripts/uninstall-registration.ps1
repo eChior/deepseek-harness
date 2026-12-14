@@ -1,10 +1,11 @@
-﻿<# Remove only owned registrations; independently failed operations leave a diagnostic report. #>
-param([Parameter(Mandatory)][string]$Directory,
+﻿<# Remove only owned registrations; independently failed operations leave a diagnostic report.
+   Runs in the system PowerShell, which is 2.0 on .NET 2.0 on Windows 7. #>
+param([Parameter(Mandatory=$true)][string]$Directory,
     [string]$ExecutableName = 'DeepSeek Harness.exe',
-    [Parameter(Mandatory)][string]$EnvironmentKey,
-    [Parameter(Mandatory)][string]$OwnerKey,
-    [Parameter(Mandatory)][string]$ProtocolKey,
-    [Parameter(Mandatory)][string]$ReportPath,
+    [Parameter(Mandatory=$true)][string]$EnvironmentKey,
+    [Parameter(Mandatory=$true)][string]$OwnerKey,
+    [Parameter(Mandatory=$true)][string]$ProtocolKey,
+    [Parameter(Mandatory=$true)][string]$ReportPath,
     [string]$MutexName,
     [switch]$UnownedOnly,
     [string]$UnownedMarker,
@@ -14,8 +15,8 @@ param([Parameter(Mandatory)][string]$Directory,
     [string]$LegacyUninstallKey,
     [string]$UninstallerName)
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'command-path.ps1')
-$failures = [Collections.Generic.List[string]]::new()
+. (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'command-path.ps1')
+$failures = New-Object 'System.Collections.Generic.List[string]'
 try {
     if (-not $MutexName -or $MutexName -eq 'default') {
         $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -41,10 +42,10 @@ try {
 if (-not $UnownedOnly) { try {
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($ProtocolKey + '\shell\open\command')
     try { $registered = if ($key) { $key.GetValue('') } else { $null } }
-    finally { if ($key) { $key.Dispose() } }
+    finally { if ($key) { $key.Close() } }
     $expected = '"' + (Join-Path $Directory $ExecutableName) + '" "%1"'
     if ($registered -eq $expected) {
-        [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($ProtocolKey, $false)
+        [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($ProtocolKey)
     }
 } catch {
     $failures.Add("[unverified] Remove protocol registration`r`nHKCU\$ProtocolKey`r`nCode: $($_.Exception.HResult)`r`nReason: $($_.Exception.Message)")
@@ -54,7 +55,7 @@ foreach ($uninstallEntry in @($UninstallKey, $LegacyUninstallKey)) {
     try {
         $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($uninstallEntry)
         try { $registered = if ($key) { $key.GetValue('UninstallString') } else { $null } }
-        finally { if ($key) { $key.Dispose() } }
+        finally { if ($key) { $key.Close() } }
         if ($null -eq $registered) { continue }
         if ($registered -isnot [string]) { throw 'UninstallString is not a string' }
         # Only the command emitted by the per-user installer is eligible for removal.
@@ -62,7 +63,7 @@ foreach ($uninstallEntry in @($UninstallKey, $LegacyUninstallKey)) {
             $target = [IO.Path]::GetFullPath($Matches[1])
             $expected = [IO.Path]::GetFullPath((Join-Path $Directory $UninstallerName))
             if ($target -eq $expected) {
-                [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($uninstallEntry, $false)
+                [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($uninstallEntry)
             }
         }
     } catch {
@@ -82,6 +83,6 @@ foreach ($link in @($DesktopLink, $StartMenuLink)) {
     }
 }
 if ($failures.Count) {
-    [IO.File]::WriteAllText($ReportPath, ($failures -join "`r`n`r`n"), [Text.UTF8Encoding]::new($true))
+    [IO.File]::WriteAllText($ReportPath, ($failures -join "`r`n`r`n"), (New-Object Text.UTF8Encoding($true)))
     exit 1
 }

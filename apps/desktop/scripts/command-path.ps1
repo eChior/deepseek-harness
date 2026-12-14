@@ -1,12 +1,14 @@
-<# Per-user PATH ownership. The worker owns its mutex through registry publication. #>
+<# Per-user PATH ownership. The worker owns its mutex through registry publication.
+   The uninstaller dot-sources the functions in the system PowerShell, which is 2.0 on .NET 2.0 on Windows 7: they
+   avoid ::new, -in, [ordered], the JSON cmdlets, and .NET 4 members such as RegistryKey.Dispose. #>
 function Invoke-DshCommandPath {
     param([hashtable]$Request, [string]$EnvironmentKey, [string]$OwnerKey, [string]$MachinePath, [string]$MutexName,
         [string]$RemovedInstallation)
     $ErrorActionPreference = 'Stop'
     function Fail([string]$Code, [string]$Message) {
-        $error = [InvalidOperationException]::new($Message)
-        $error.Data['code'] = $Code
-        throw $error
+        $failure = New-Object InvalidOperationException($Message)
+        $failure.Data['code'] = $Code
+        throw $failure
     }
     function Comparable([string]$Path) {
         $expanded = [Environment]::ExpandEnvironmentVariables($Path.Trim().Trim('"'))
@@ -23,8 +25,8 @@ function Invoke-DshCommandPath {
         Fail 'EUNSUPPORTED' 'The command directory cannot be represented in PATH.'
     }
     $directory = [IO.Path]::GetFullPath($directory)
-    if ($Request.operation -notin @('inspect','install','remove')) { Fail 'EINVAL' 'Unknown command operation.' }
-    $mutex = [Threading.Mutex]::new($false, $MutexName)
+    if (@('inspect','install','remove') -notcontains $Request.operation) { Fail 'EINVAL' 'Unknown command operation.' }
+    $mutex = New-Object Threading.Mutex($false, $MutexName)
     $locked = $false
     try {
         try { $locked = $mutex.WaitOne(5000) } catch [Threading.AbandonedMutexException] { $locked = $true }
@@ -39,15 +41,19 @@ function Invoke-DshCommandPath {
             $wasAbsent = if ($owner) { $owner.GetValue('PathWasAbsent', 0) -eq 1 } else { $false }
             $retained = if ($owner) { [int]$owner.GetValue('RetainedEntries', 0) } else { 0 }
         } finally {
-            if ($environment) { $environment.Dispose() }
-            if ($owner) { $owner.Dispose() }
+            if ($environment) { $environment.Close() }
+            if ($owner) { $owner.Close() }
         }
-        $snapshot = [ordered]@{ path=$raw; kind=[string]$kind; owned=$owned; absent=$wasAbsent; retained=$retained; directory=$directory; machine=$MachinePath }
+        # Length prefixes keep adjacent fields apart; a missing value differs from an empty one.
+        $snapshot = (@($raw, [string]$kind, $owned, $wasAbsent, $retained, $directory, $MachinePath) |
+            ForEach-Object { if ($null -eq $_) { '-' } else { '{0}:{1}' -f ([string]$_).Length, $_ } }) -join ';'
         $sha = [Security.Cryptography.SHA256]::Create()
-        try { $fingerprint = ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($snapshot | ConvertTo-Json -Compress))))).Replace('-','').ToLowerInvariant() }
-        finally { $sha.Dispose() }
+        try { $fingerprint = ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($snapshot)))).Replace('-','').ToLowerInvariant() }
+        finally { $sha.Clear() }
         if ($Request.operation -ne 'inspect' -and $Request.expected -ne $fingerprint) { Fail 'ESTALE' 'PATH changed after confirmation.' }
-        $parts = if ($null -eq $raw) { @() } else { @($raw.Split(';')) }
+        # @() wraps the whole statement: an if statement unrolls its output, and 2.0 does not treat the resulting
+        # string or $null as an array.
+        $parts = @(if ($null -ne $raw) { $raw.Split(';') })
         $current = Comparable $directory
         $old = if ($owned) { Comparable ([string]$owned) } else { $null }
         $kept = $parts
@@ -62,7 +68,7 @@ function Invoke-DshCommandPath {
                 $absent = $false
                 try { [void][IO.File]::GetAttributes($RemovedInstallation) } catch {
                     $cause = $_.Exception.GetBaseException()
-                    if (($cause.HResult -band 0xffff) -in @(2, 3)) { $absent = $true } else { throw }
+                    if ($cause -is [IO.FileNotFoundException] -or $cause -is [IO.DirectoryNotFoundException]) { $absent = $true } else { throw }
                 }
                 if (-not $absent) { Fail 'EEXIST' 'The installation directory remains; unowned PATH entries were retained.' }
                 $kept = @($parts | Where-Object { (Comparable $_) -ne $current })
@@ -86,7 +92,7 @@ function Invoke-DshCommandPath {
                 $absent = ($null -eq $raw) -or ($owned -and $wasAbsent)
                 $owner.SetValue('PathWasAbsent', [int]$absent, [Microsoft.Win32.RegistryValueKind]::DWord)
                 $owner.SetValue('RetainedEntries', @($kept | Where-Object { $_ -ceq $directory }).Count, [Microsoft.Win32.RegistryValueKind]::DWord)
-            } finally { $environment.Dispose(); $owner.Dispose() }
+            } finally { $environment.Close(); $owner.Close() }
             $raw = $next
             $owned = $directory
         } elseif ($Request.operation -eq 'remove') {
@@ -95,15 +101,15 @@ function Invoke-DshCommandPath {
                 try {
                     if ($kept.Count -eq 0 -and $wasAbsent) { $environment.DeleteValue('Path', $false); $raw = $null }
                     else { $raw = $kept -join ';'; $environment.SetValue('Path', $raw, $kind) }
-                } finally { $environment.Dispose() }
+                } finally { $environment.Close() }
             }
             $owner = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($OwnerKey, $true)
             if ($owner -and $old -eq $current) {
                 try { $owner.DeleteValue('Directory', $false); $owner.DeleteValue('PathWasAbsent', $false); $owner.DeleteValue('RetainedEntries', $false) }
-                finally { $owner.Dispose() }
+                finally { $owner.Close() }
                 $owned = $null
             } elseif ($owner) {
-                $owner.Dispose()
+                $owner.Close()
             }
         }
         $active = $null
@@ -124,10 +130,10 @@ function Invoke-DshCommandPath {
             if ($active) { break }
         }
         $onPath = @(([string]$raw).Split(';') | Where-Object { (Comparable $_) -eq $current }).Count -gt 0
-        return [ordered]@{ fingerprint=$fingerprint; directory=$directory; ownedDirectory=$owned; managed=([bool]$owned -and (Comparable ([string]$owned)) -eq $current); activeCommand=$active; available=($onPath -and (Test-Path -LiteralPath (Join-Path $directory 'dsh.cmd') -PathType Leaf)) }
+        return @{ fingerprint=$fingerprint; directory=$directory; ownedDirectory=$owned; managed=([bool]$owned -and (Comparable ([string]$owned)) -eq $current); activeCommand=$active; available=($onPath -and (Test-Path -LiteralPath (Join-Path $directory 'dsh.cmd') -PathType Leaf)) }
     } finally {
         if ($locked) { $mutex.ReleaseMutex() }
-        $mutex.Dispose()
+        $mutex.Close()
     }
 }
 
