@@ -133,5 +133,33 @@ describe('desktop feed metadata headers', () => {
       'x-client-channel-source': 'explicit',
       'x-client-device-id': 'device-uuid-1',
     })
+    expect(first.provider.isUseMultipleRangeRequest).toBe(true)
+  })
+
+  it('keeps differential downloads to one range per request when app-update.yml asks', async () => {
+    const executor = {
+      request: vi.fn(async () => 'version: 0.3.0-rc.2\nfiles:\n  - url: app.exe\n    sha512: ZmFrZQ==\n    size: 4\n'),
+    } as object as ElectronHttpExecutor
+    const updater = {
+      channel: 'stable',
+      isAddNoCacheQuery: true,
+      app: { whenReady: async () => {} },
+      clientPromise: null as Promise<DesktopUpdateProvider> | null,
+      configOnDisk: { value: Promise.resolve({ provider: 'generic' as const,
+        url: 'https://github.com/owner/repo/releases/latest/download/', useMultipleRangeRequest: false }) },
+      stagingUserIdPromise: { value: Promise.resolve('device-uuid-1') },
+      createProviderRuntimeOptions: () => ({ isUseMultipleRangeRequest: true, platform: 'win32' as const, executor }),
+      async getUpdateInfoAndProvider() {
+        const provider = await this.clientPromise
+        if (provider === null) throw new Error('missing provider')
+        return { info: await provider.getLatestVersion(), provider }
+      },
+    }
+    installDesktopUpdateProvider(updater as object as AppUpdater, () => ({
+      configVersion: '1', channel: 'stable', channelSource: 'default', clientVersion: '0.3.0-rc.1',
+      bundledDshVersion: '0.3.0-rc.1', platform: 'win32', arch: 'x64',
+    }))
+    const { provider } = await updater.getUpdateInfoAndProvider()
+    expect(provider.isUseMultipleRangeRequest).toBe(false)
   })
 })
