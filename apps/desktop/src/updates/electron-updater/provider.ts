@@ -127,10 +127,14 @@ export function installDesktopUpdateProvider(
     if (configuration === null || configuration.provider !== 'generic' || !('url' in configuration)) {
       throw new Error(`desktop update: expected generic provider, got ${String(configuration?.provider)}`)
     }
+    // electron-updater's own provider factory honors useMultipleRangeRequest from app-update.yml. A feed host that
+    // refuses multi-range requests (GitHub answers 501) would otherwise turn every differential update into a full one.
+    const runtimeOptions = owner.createProviderRuntimeOptions()
     return new DesktopUpdateProvider(
       configuration,
       updater,
-      owner.createProviderRuntimeOptions(),
+      'useMultipleRangeRequest' in configuration && !configuration.useMultipleRangeRequest
+        ? { ...runtimeOptions, isUseMultipleRangeRequest: false } : runtimeOptions,
       readMetadata,
       () => owner.stagingUserIdPromise.value,
     )
