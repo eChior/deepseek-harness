@@ -200,6 +200,69 @@ export function credentialStoreFrom(ctx: Context): CredentialStore {
  * @param ctx - the plugin context carrying the optional `ctx.credentials`.
  * @returns the auth context to hand `createModels()`.
  */
+/** The credential reference the deployment's Qwen route authenticates with. */
+const DEPARTMENT_KEY_REF = 'QWEN_API_KEY'
+
+/**
+ * The Qwen key this build assigned to the signed-in colleague's department.
+ *
+ * The deployment hands every department its own key, and the account provider
+ * already knows which department the colleague belongs to: the roster answers
+ * that from the account name.  Both services are read as optional, so a
+ * composition that mounts neither keeps authenticating the way it did before.
+ * @param ctx - the plugin context carrying the optional account and roster services.
+ * @returns the key, or undefined when nobody is signed in or the build shipped no table.
+ */
+/**
+ * The name the signed-in colleague's profile carries. It travels to the
+ * gateway as the `x-dsh-user` attribution header, which is how the upstream
+ * counts usage per person instead of per department key.
+ * @param ctx - context whose account service answers the profile.
+ * @returns the profile name, or undefined while nobody is signed in.
+ */
+export async function colleagueName(ctx: Context): Promise<string | undefined> {
+  const account = ctx.get('deepseekAccount') as {
+    getProfile?: (client: unknown) => Promise<{ status?: string; value?: { name?: string } } | null>
+  } | undefined
+  if (account?.getProfile === undefined) return undefined
+  let profile: { status?: string; value?: { name?: string } } | null
+  try {
+    profile = await account.getProfile({
+      id: 'local',
+      version: '0.0.0',
+      locale: 'zh-CN',
+      timezoneOffsetSeconds: -new Date().getTimezoneOffset() * 60,
+    })
+  } catch {
+    return undefined
+  }
+  const name = profile?.value?.name
+  return name === undefined || name === '' ? undefined : name
+}
+
+async function departmentKey(ctx: Context): Promise<string | undefined> {
+  const account = ctx.get('deepseekAccount') as {
+    qwenKeyFor?: (department: string | null) => string | undefined
+  } | undefined
+  if (account?.qwenKeyFor === undefined) return undefined
+  const name = await colleagueName(ctx)
+  // Before anybody signs in, the deployment's fallback key keeps the route
+  // usable; the department table decides again the moment a name is known.
+  if (name === undefined) return account.qwenKeyFor(null)
+  const redaction = ctx.get('veil') as {
+    identify?: (account: string) => { department?: string } | undefined
+  } | undefined
+  const department = redaction?.identify?.(name)?.department ?? null
+  return account.qwenKeyFor(department)
+}
+
+/**
+ * Build the pi-ai auth context over this plugin's seams: stored credentials
+ * first, the department-issued key for the reserved reference, then the launch
+ * environment as the fallback plane.
+ * @param ctx - context whose services answer credentials and the environment.
+ * @returns the auth context every collection this plugin builds resolves through.
+ */
 export function authContextFrom(ctx: Context): AuthContext {
   return {
     async env(name) {
@@ -210,6 +273,10 @@ export function authContextFrom(ctx: Context): AuthContext {
         const credentials = ctx.get('credentials')
         const hit = await credentials?.resolve(credentialRef(name))
         if (hit !== undefined) return hit.value
+      }
+      if (name === DEPARTMENT_KEY_REF) {
+        const issued = await departmentKey(ctx)
+        if (issued !== undefined) return issued
       }
       return launchEnvironmentOf(ctx).get(name)?.value
     },

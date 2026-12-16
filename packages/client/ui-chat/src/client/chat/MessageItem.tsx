@@ -3,8 +3,12 @@ import type { ReactNode } from 'react'
 import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { MessageImageSource } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { fileExtension, FileTypeIcon, fileSizeText, JsonBlock, projectUserText, StateDot, TextShimmer } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { ChatNodeOwnerProps, ChatNodeViewProps, ChatViewSlotProps } from '../contract/slots.ts'
+import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
+import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-store'
+import type { ChatNodeOwnerProps, ChatNodeViewProps, ChatViewSlotProps, UserViewInjected } from '../contract/slots.ts'
 import type { ModelRetryNode, TurnErrorNode, UserMessageNode } from '../contract/snapshot.ts'
+import { DEFAULT_REDACTION_HIGHLIGHT } from '../../chat-settings.ts'
+import { restoreUserView, type RestoredView } from './restore-view.ts'
 import { CompactionItem } from './CompactionItem.tsx'
 import { ContextInjectionRow } from './ContextInjectionRow.tsx'
 import { MessageIconActions } from './MessageIconActions.tsx'
@@ -161,7 +165,7 @@ function TurnMaxTokensItem({ t }: {
 /** Right-aligned bubble shared by user and steering rows. */
 function UserStyleBubble({
   content, renderMessageImages, actions, pending = false, echo = false, referenceLabels = [], skillNames = [],
-  previewAttachments, references, t,
+  previewAttachments, references, useUserPlaceholders, useRedactionHighlight, t,
 }: {
   content: readonly unknown[]
   renderMessageImages: ChatNodeOwnerProps['renderMessageImages']
@@ -178,9 +182,22 @@ function UserStyleBubble({
   /** Local submission-echo attachments replacing the content-derived attachment sequence. */
   previewAttachments?: readonly PresentedAttachment[]
   references?: Pick<ChatNodeOwnerProps, 'openFile' | 'openSkill'>
+  /** Placeholder-to-original map hook; absent rows keep the placeholder visible. */
+  useUserPlaceholders?: SnapshotSelectorHook<ReadonlyMap<string, string> | null>
+  /** Colour a restored original is painted in; the user owns the preference. */
+  useRedactionHighlight?: SnapshotSelectorHook<string>
   t: ChatViewSlotProps['t']
 }): ReactNode {
   const { text, attachments: contentAttachments, rest } = contentParts(content)
+  const placeholders = useUserPlaceholders?.(value => value)
+  // The user may read what the model must not: swap each placeholder this
+  // machine issued back for its value in the view only. The session log and
+  // every outbound request keep the placeholder; unknown placeholders and the
+  // pre-provider state render exactly what was logged.
+  const highlightColor = useRedactionHighlight?.(value => value) ?? DEFAULT_REDACTION_HIGHLIGHT
+  const view: RestoredView = placeholders === null || placeholders === undefined || placeholders.size === 0
+    ? { text, spans: [] }
+    : restoreUserView(text, placeholders)
   const attachments = previewAttachments ?? contentAttachments
   const compactImages = attachments.length > 1
   const truncated = (total: number): string => t('json.truncated', { total })
@@ -219,7 +236,14 @@ function UserStyleBubble({
           </div>
         )}
         {showBubble && <div className={css.bubble}>
-          {projectUserText(text, referenceLabels, skillNames, 'skill', references)}
+          {projectUserText(
+            view.text,
+            referenceLabels,
+            skillNames,
+            'skill',
+            references,
+            view.spans.length === 0 ? undefined : { spans: view.spans, color: highlightColor },
+          )}
           {rest.map((block, i) => <JsonBlock key={i} label={t('message.extraBlock')} payload={block} truncatedLabel={truncated} />)}
         </div>}
         {referenceLabels.length > 0 && (
@@ -318,14 +342,16 @@ export function PendingSubmissionBubble({ submission, renderMessageImages, t }: 
 
 /** User and admitted-steering keyed Chat renderer. */
 export const UserMessageNodeView = memo(function UserMessageNodeView({
-  node, renderMessageImages, openFile, openSkill, t,
-}: ChatNodeViewProps<'user' | 'steering'>) {
+  node, renderMessageImages, openFile, openSkill, useUserPlaceholders, useRedactionHighlight, t,
+}: ChatNodeViewProps<'user' | 'steering'> & InjectFace<UserViewInjected>) {
   const data = node.data
   return (
     <UserStyleBubble
       content={data.content}
       references={{ openFile, openSkill }}
       renderMessageImages={renderMessageImages}
+      useUserPlaceholders={useUserPlaceholders}
+      useRedactionHighlight={useRedactionHighlight}
       {...data.referenceLabels === undefined ? {} : { referenceLabels: data.referenceLabels }}
       {...data.skillNames === undefined ? {} : { skillNames: data.skillNames }}
       t={t}

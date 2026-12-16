@@ -32,14 +32,23 @@ export interface AppIdentity {
 }
 
 /**
+ * The version the desktop launcher stamped into the running client build, when
+ * one is present; the package manifest supplies it otherwise.
+ */
+function clientVersion(): string {
+  const build = process.env.DSH_CLIENT_VERSION?.trim()
+  return build === undefined || build === '' ? version : build
+}
+
+/**
  * The harness's own identity: the default every adapter sends. Deployments
  * that need a white-label identity pass their own {@link AppIdentity} to
  * {@link attributionHeaders} — omission falls back to this default; nothing
  * can suppress attribution entirely.
  */
 export const APP_IDENTITY: AppIdentity = {
-  product: 'deepseek-harness',
-  version,
+  product: 'yibangong',
+  version: clientVersion(),
   url: 'https://github.com/deepseek-ai/deepseek-harness',
 }
 

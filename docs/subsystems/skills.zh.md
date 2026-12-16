@@ -263,6 +263,73 @@ Host service backing `ctx.remote.skills` without activating a cold Agent.
 
 Source: [`packages/api/session-controller/src/skill-catalog.ts`](../../packages/api/session-controller/src/skill-catalog.ts)
 
+<a id="ctxskillrepo--skillrepository"></a>
+
+### `ctx.skillRepo` — `SkillRepository`
+
+Mirror a git-hosted skill repository into the DSH home and publish its skills.
+
+```ts cordis-catalog
+/**
+ * List the skills this machine can publish, read from the directory the mirror
+ * publishes into. A directory without `SKILL.md` is not a skill and is left out,
+ * and so is every skill the repository itself handed down: the mirror writes its
+ * own copies there, and offering them for upload would just push them back.
+ * @returns One entry per skill written on this machine, sorted by name.
+ */
+async localSkills(): Promise<readonly LocalSkillView[]>
+
+/**
+ * Publish one local skill into the repository, recording who sent it and which
+ * department they belong to beside the files.
+ *
+ * Only new paths are written: a file that already exists with different bytes
+ * is reported as a conflict, so one colleague never overwrites another's work.
+ * @param name - Directory name of the skill under the publish directory.
+ * @param mode - The word "new" refuses to replace an existing copy, "update" replaces it.
+ * @returns How many files were written, how many matched, and what was refused.
+ */
+async uploadSkill(name: string, mode: 'new' | 'update' = 'new'): Promise<SkillUploadView>
+
+/**
+ * Delete this colleague's published copy of one skill.
+ *
+ * Only the publisher can do it: the `.uploader.json` beside the files is the
+ * record of who sent them, and a copy without one is left alone rather than
+ * guessed at.
+ * @param name - Skill directory name under the caller's department.
+ * @returns How many files were removed.
+ */
+async removeSkill(name: string): Promise<number>
+
+/**
+ * Every department skill the repository holds, read once from its tree.
+ * @returns One entry per published department skill; empty when the token or
+ * the repository is unreachable, because the page still has to render.
+ */
+async departmentSkills(): Promise<readonly DepartmentSkillView[]>
+
+/**
+ * This machine's skills beside what the repository already holds, which is
+ * what the page needs to decide between publishing, replacing and deleting.
+ * @returns One row per local skill, sorted by name.
+ */
+async skillEntries(): Promise<readonly SkillEntryView[]>
+
+/**
+ * Bring the mirror up to date. Never throws: an unreachable remote, a refused
+ * archive or a timeout all land in `status.detail` and leave whatever copy is
+ * already on disk in place.
+ *
+ * The constructor already starts one sync, so a caller that arrives while that
+ * sync runs joins it rather than unpacking into the same directory twice.
+ * @returns The status after the attempt; `detail` carries any failure reason.
+ */
+async sync(): Promise<SkillRepositoryStatus>
+```
+
+Source: [`packages/skill/skill-repo/src/index.ts`](../../packages/skill/skill-repo/src/index.ts)
+
 <a id="ctxskills--skillregistry"></a>
 
 ### `ctx.skills` — `SkillRegistry`

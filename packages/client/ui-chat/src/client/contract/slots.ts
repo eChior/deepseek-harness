@@ -153,6 +153,10 @@ export interface ChatNodeInjected {
   hooks: {
     turnData: SlotHookFactory<'conversation.chat.node', UseChatNodeTurnData>
     disclosure: SlotHookFactory<'conversation.chat.node', UseDisclosure>
+    /** Placeholder-to-original map served by the redaction provider, or null while unavailable. */
+    userPlaceholders: ObservableSnapshot<ReadonlyMap<string, string> | null>
+    /** Colour the user picked for a restored original, so a reader sees what was replaced. */
+    redactionHighlight: ObservableSnapshot<string>
   }
 }
 
@@ -187,6 +191,16 @@ export interface TurnProcessOwnerProps {
   readonly foldable: boolean
   readonly open: boolean
   setOpen(open: boolean): void
+}
+
+/** The user's own view of redacted text: which placeholder stands for which value. */
+export interface UserViewInjected {
+  hooks: {
+    /** Placeholder to original, live; absent when no provider serves this machine. */
+    userPlaceholders: ObservableSnapshot<ReadonlyMap<string, string> | null>
+    /** Colour a restored original is painted in. */
+    redactionHighlight: ObservableSnapshot<string>
+  }
 }
 
 /** Shared presentation policy source for renderers that depend on the work-details mode. */
@@ -233,6 +247,10 @@ export interface ChatViewInjected {
   hooks: {
     /** Live presentation policy derived from the accepted work-details mode. */
     presentation: ObservableSnapshot<ChatPresentationPolicy>
+    /** Placeholder-to-original map served by the redaction provider, or null while unavailable. */
+    userPlaceholders: ObservableSnapshot<ReadonlyMap<string, string> | null>
+    /** Colour a restored original is painted in. */
+    redactionHighlight: ObservableSnapshot<string>
   }
   keyedHooks: {
     /** Resolve the stable source for one Chat Node key. */

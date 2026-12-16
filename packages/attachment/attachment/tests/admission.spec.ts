@@ -22,6 +22,9 @@ function storeOf() {
       height: 1,
       ...input.name === undefined ? {} : { name: input.name },
     })))),
+    // No local image reader is registered in this deployment, so images take the
+    // storing path these tests cover.
+    ctx: { get: () => undefined },
   }
   const store = Object.setPrototypeOf(mocks, AttachmentStore.prototype) as AttachmentStore
   return { store, mocks }
@@ -136,6 +139,33 @@ describe('AttachmentStore.admitPromptContent', () => {
       { type: 'file', attachment: FILE_REF },
       { type: 'text', text: 'between' },
       { type: 'image', attachment: { attachmentId: 'att-2', mediaType: 'image/png', bytes: 1, width: 1, height: 1 } },
+    ])
+  })
+
+  it('stores the image and keeps the text a local reader reports beside it', async () => {
+    const { store, mocks } = storeOf()
+    await expect(store.admitPromptContent([
+      { type: 'text', text: '看这张' },
+      { type: 'image', mediaType: 'image/png', data: 'AQ==' },
+      { type: 'file', attachment: FILE_REF },
+    ], {
+      recognizeImage: (data: string, mediaType: string) => Promise.resolve(`[图片 ${mediaType} ${data}]`),
+    })).resolves.toEqual([
+      { type: 'text', text: '看这张' },
+      { type: 'image', attachment: { attachmentId: 'att-1', mediaType: 'image/png', bytes: 1, width: 1, height: 1 } },
+      { type: 'text', text: '[图片 image/png AQ==]' },
+      { type: 'file', attachment: FILE_REF },
+    ])
+    expect(mocks.saveImages).toHaveBeenCalledTimes(1)
+  })
+
+  it('still stores the image when the local reader cannot read it', async () => {
+    const { store } = storeOf()
+    await expect(store.admitPromptContent([
+      { type: 'image', mediaType: 'image/png', data: 'AQ==' },
+    ], { recognizeImage: () => Promise.resolve(undefined) })).resolves.toEqual([
+      { type: 'image', attachment: { attachmentId: 'att-1', mediaType: 'image/png', bytes: 1, width: 1, height: 1 } },
+      { type: 'text', text: '[图片-未能识别]' },
     ])
   })
 })

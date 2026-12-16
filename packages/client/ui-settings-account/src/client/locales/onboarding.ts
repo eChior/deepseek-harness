@@ -2,7 +2,7 @@
 export const onboardingCopy = {
   onboardingArtworkLocale: 'zh',
   onboardingWelcome: '欢迎使用',
-  onboardingBrand: 'DeepSeek Harness',
+  onboardingBrand: '益办公',
   onboardingIntroduction: 'DeepSeek Harness 会以本地文件夹作为工作区，通过调用各种工具，读写本机文件，完成搜索整理资料、制作文档表格、编写代码、排查问题等各种任务。',
   onboardingStart: '开始设置',
   onboardingCredit: '准备可用额度',
@@ -39,6 +39,9 @@ export const onboardingCopy = {
   onboardingSaveFailed: '未能保存设置，请重试。',
   onboardingRetry: '重试',
   onboardingLoading: '正在加载设置…',
+  onboardingSignInRequired: '请先登录益办公，完成后才能进入工作区。',
+  onboardingSignInDescription: '登录后即可开始使用；所有对话与文件都留在内网。',
+  onboardingSignInAction: '登录',
 } as const
 
 /** English first-run copy with the same keys as the Chinese dictionary. */
@@ -82,4 +85,7 @@ export const onboardingEnglishCopy: Record<keyof typeof onboardingCopy, string> 
   onboardingSaveFailed: 'Could not save settings. Try again.',
   onboardingRetry: 'Retry',
   onboardingLoading: 'Loading settings…',
+  onboardingSignInRequired: 'Sign in to 益办公 before the workspace opens.',
+  onboardingSignInDescription: 'Sign in to start; every conversation and file stays on the intranet.',
+  onboardingSignInAction: 'Sign in',
 }

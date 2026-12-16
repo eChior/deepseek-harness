@@ -1515,6 +1515,31 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-host-webserver -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-hrzszy-account -->
+<a id="deepseek-aidsh-hrzszy-account"></a>
+
+## `@deepseek-ai/dsh-hrzszy-account`
+
+- `inject`: `credentials`
+- `source`: [`packages/credentials/hrzszy-account/src/index.ts:52`](../packages/credentials/hrzszy-account/src/index.ts)
+
+```ts config-catalog
+/** Deployment endpoints and request deadlines. */
+export interface Config {
+  /** Origin serving identity JSON. */
+  apiOrigin?: string
+  /** Origin serving the browser sign-in page. */
+  loginOrigin?: string
+  /** Deployment application id every identity request carries. */
+  appId?: string
+  /** Deadline for each identity request. */
+  requestTimeoutMs?: number
+  /** Upper bound for one local attempt, even when its window stays open longer. */
+  attemptTimeoutMs?: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-hrzszy-account -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-invariants -->
 <a id="deepseek-aidsh-invariants"></a>
 
@@ -2110,7 +2135,7 @@ export interface Config {
 
 ## `@deepseek-ai/dsh-office-to-pdf`
 
-- `source`: [`packages/document/office-to-pdf/src/index.ts:31`](../packages/document/office-to-pdf/src/index.ts)
+- `source`: [`packages/document/office-to-pdf/src/index.ts:32`](../packages/document/office-to-pdf/src/index.ts)
 
 ```ts config-catalog
 /** Provider concurrency and kit rendering/font configuration. */
@@ -2910,6 +2935,44 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-skill-office -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-skill-repo -->
+<a id="deepseek-aidsh-skill-repo"></a>
+
+## `@deepseek-ai/dsh-skill-repo`
+
+- `source`: [`packages/skill/skill-repo/src/index.ts:60`](../packages/skill/skill-repo/src/index.ts)
+
+```ts config-catalog
+/** Fields a deployment can set for the skill mirror. */
+export interface Config {
+  /** Set to false to keep the provider from touching the network at all. */
+  enabled?: boolean
+  /** Remote to mirror. */
+  url?: string
+  /** Branch to mirror. Defaults to `main`. */
+  branch?: string
+  /** Where the mirror lives. Defaults to `$DSH_HOME/skills-repo`. */
+  directory?: string
+  /** Subdirectory of the mirror that holds the skills themselves. */
+  skillsDirectory?: string
+  /** Skill root the synced skills are published into. Defaults to `$DSH_HOME/skills`. */
+  publishDirectory?: string
+  /**
+   * Skills this build carries, used while no mirror exists yet and the remote is
+   * unreachable. Defaults to the copy inside this package.
+   */
+  bundledDirectory?: string
+  /** Per-request timeout for the archive download and the branch lookup. */
+  timeoutMs?: number
+  /**
+   * Token the publishing seam presents to the repository host. Empty falls back
+   * to `DSH_SKILLS_TOKEN`, so a deployment can keep it out of the config file.
+   */
+  token?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-skill-repo -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-spill-local -->
 <a id="deepseek-aidsh-spill-local"></a>
 
@@ -3320,7 +3383,7 @@ export interface Config {
 
 ## `@deepseek-ai/dsh-system-prompt`
 
-- `source`: [`packages/core/system-prompt/src/index.ts:247`](../packages/core/system-prompt/src/index.ts)
+- `source`: [`packages/core/system-prompt/src/index.ts:248`](../packages/core/system-prompt/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: the deployment-authored fragment of the system prompt (see {@link Config.personaPrefix} for its contract). */
@@ -3513,8 +3576,8 @@ export interface Config {
 
 ## `@deepseek-ai/dsh-tool-bash-persistent`
 
-- `inject`: `tools` · `terminals`
-- `source`: [`packages/shell/tool-bash-persistent/src/index.ts:444`](../packages/shell/tool-bash-persistent/src/index.ts)
+- `inject`: `tools` · `terminals` · `jobs`
+- `source`: [`packages/shell/tool-bash-persistent/src/index.ts:898`](../packages/shell/tool-bash-persistent/src/index.ts)
 
 ```ts config-catalog
 /** Configuration for the persistent Bash tool. */
@@ -3537,7 +3600,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tool-fs`
 
 - `inject`: `tools` · `fs` · `systemPrompt`
-- `source`: [`packages/fs/tool-fs/src/index.ts:25`](../packages/fs/tool-fs/src/index.ts)
+- `source`: [`packages/fs/tool-fs/src/index.ts:26`](../packages/fs/tool-fs/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config (all optional — `Config` supplies the defaults). */
@@ -3550,6 +3613,19 @@ export interface Config {
   readMaxBytes?: number
   /** Files at or above this size stream instead of loading whole into memory. */
   readStreamMinSize?: number
+  /**
+   * Whether the model gets the `read_image` tool at all. Images the user attaches
+   * still reach the model through the OCR pipeline; this only removes the tool
+   * that would hand raw image pixels to the model. Off by default.
+   */
+  readImage?: boolean
+  /**
+   * Whether the model gets the `read_image_text` tool, which reads the text out
+   * of an image file with this machine's local recognizer. On by default where a
+   * local reader is mounted: it is how a text-only model sees an attached
+   * picture without the pixels ever leaving the machine.
+   */
+  readImageText?: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-fs -->
@@ -4011,7 +4087,7 @@ export interface Config {
 ## `@deepseek-ai/dsh-tools`
 
 - `inject`: `systemPrompt`
-- `source`: [`packages/core/tools/src/index.ts:674`](../packages/core/tools/src/index.ts)
+- `source`: [`packages/core/tools/src/index.ts:680`](../packages/core/tools/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: how the registered tools are presented to the model. */
@@ -4091,6 +4167,102 @@ export interface Config {
 export type ApprovalPolicy = 'ask' | 'never'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-user-approval -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-veil -->
+<a id="deepseek-aidsh-veil"></a>
+
+## `@deepseek-ai/dsh-veil`
+
+- `source`: [`packages/security/veil/src/plugin.ts:146`](../packages/security/veil/src/plugin.ts)
+
+```ts config-catalog
+/**
+ * Fields a deployment can set for this provider.
+ *
+ * There is deliberately no switch that turns the provider off. Redaction is the
+ * one feature whose failure is silent: a disabled provider writes the very
+ * values this feature exists to keep out of the session log, and neither the
+ * user nor the model would see it happen. A rule that over-matches is corrected
+ * on the publishing side, where the fix reaches every machine by itself — so the
+ * escape hatch for a bad rule is the rule list, never a per-machine switch.
+ */
+export interface Config {
+  /** Term list to load when nothing is cached. Defaults to the copy inside this package. */
+  termsPath?: string
+  /** Repository that publishes the list. An empty string keeps this build's copy in place. */
+  remote?: string
+  /** Branch whose tip is the published list. */
+  branch?: string
+  /** Path of the list inside that branch. */
+  file?: string
+  /** Directory holding this machine's copies of the list. */
+  cacheDirectory?: string
+  /** Minutes between refreshes. 0 loads the list once and never contacts the repository. */
+  refreshMinutes?: number
+  /** Per-request timeout, in milliseconds, for one refresh. */
+  timeoutMs?: number
+  /** Set to false to report no text for an image instead of reading it locally. */
+  vision?: boolean
+  /** How long one local recognition may take, in milliseconds. */
+  visionTimeoutMs?: number
+  /**
+   * Path to the optional `dsh-ocr` binary, which reads images with PaddleOCR.
+   *
+   * That binary carries a model and a runtime of its own, so it is published on
+   * the intranet rather than bundled; an empty path keeps the platform reader,
+   * and a machine that downloaded it points this at the file.
+   */
+  ocrPath?: string
+  /**
+   * Add every colleague and department from the shipped staff directory to the
+   * rules, and let an upload inherit its department from it.
+   *
+   * Per-machine rather than fixed, because the directory belongs to one
+   * deployment: a build that carries somebody else's staff list must be able to
+   * leave it out, and a user who would rather not have their own name rewritten
+   * needs a switch they can reach.
+   */
+  includeRoster?: boolean
+  /**
+   * Ciphertext of the staff directory. Defaults to the copy inside this package.
+   *
+   * Exposed so a deployment can point at its own directory without rebuilding,
+   * and so a test can reach one it sealed itself instead of reading the list
+   * that ships here.
+   */
+  rosterPath?: string
+  /** Persist the placeholder table to the local mappings directory when a session ends. */
+  mappings?: boolean
+  /** Deny the read-image tool to every agent of this deployment. Defaults to true: images go through local OCR, not the model. */
+  readImage?: boolean
+  /**
+   * Whether a picture the user attaches is read on arrival or on demand.
+   *
+   * `tool` keeps the image in the session and leaves reading it to the model,
+   * which calls the reader tool when it wants the text; `prompt` reads every
+   * image as the prompt arrives and appends the text beside it, which is what a
+   * deployment whose model has no tools needs.
+   */
+  ocrMode?: 'tool' | 'prompt'
+  /** Which device the optional reader uses: measured on first run, or pinned. */
+  ocrBackend?: 'auto' | 'cpu' | 'gpu'
+  /**
+   * Whether a file the model writes has its placeholders replaced by the originals.
+   *
+   * On by default: a document a model authors carries placeholders, and leaving
+   * them in a file the user opens is the failure this switch exists to prevent.
+   * Off means the reader decides per file, with the restore tool.
+   */
+  restoreOnWrite?: boolean
+  /**
+   * Multiplier applied to every quantity, one-way and marked in the text.
+   * `1` leaves numbers alone; the switch is off by default because a scaled
+   * session cannot answer a question about true magnitudes.
+   */
+  numberScale?: number
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-veil -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-web -->
 <a id="deepseek-aidsh-web"></a>
@@ -4335,6 +4507,8 @@ export interface Config {
 | `@deepseek-ai/dsh-agent` | — | [`packages/core/agent/src/index.ts`](../packages/core/agent/src/index.ts) |
 | `@deepseek-ai/dsh-api-account-controller` | `deepseekAccount` · `agents` | [`packages/api/account-controller/src/index.ts`](../packages/api/account-controller/src/index.ts) |
 | `@deepseek-ai/dsh-api-remotes` | `typertGateway` | [`packages/api/remotes/src/index.ts`](../packages/api/remotes/src/index.ts) |
+| `@deepseek-ai/dsh-api-skill-repo-controller` | `skillRepo` | [`packages/api/skill-repo-controller/src/index.ts`](../packages/api/skill-repo-controller/src/index.ts) |
+| `@deepseek-ai/dsh-api-veil-controller` | `veil` · `deepseekAccount` · `agents` | [`packages/api/veil-controller/src/index.ts`](../packages/api/veil-controller/src/index.ts) |
 | `@deepseek-ai/dsh-authorization` | `credentials` | [`packages/credentials/authorization/src/index.ts`](../packages/credentials/authorization/src/index.ts) |
 | `@deepseek-ai/dsh-browser-use` | — | [`packages/browser-use/browser-use/src/index.ts`](../packages/browser-use/browser-use/src/index.ts) |
 | `@deepseek-ai/dsh-client-file-upload` | `agents` · `attachments` · `commands` · `connection` | [`packages/client/file-upload/src/index.ts`](../packages/client/file-upload/src/index.ts) |
@@ -4372,7 +4546,9 @@ export interface Config {
 | `@deepseek-ai/dsh-client-ui-settings-plugins` | — | [`packages/client/ui-settings-plugins/src/index.ts`](../packages/client/ui-settings-plugins/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-settings-session-log` | — | [`packages/client/ui-settings-session-log/src/index.ts`](../packages/client/ui-settings-session-log/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-settings-shell` | — | [`packages/client/ui-settings-shell/src/index.ts`](../packages/client/ui-settings-shell/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-settings-skills` | — | [`packages/client/ui-settings-skills/src/index.ts`](../packages/client/ui-settings-skills/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-settings-subagent` | — | [`packages/client/ui-settings-subagent/src/index.ts`](../packages/client/ui-settings-subagent/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-settings-veil` | — | [`packages/client/ui-settings-veil/src/index.ts`](../packages/client/ui-settings-veil/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-settings-web-search` | — | [`packages/client/ui-settings-web-search/src/index.ts`](../packages/client/ui-settings-web-search/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-shortcuts` | — | [`packages/client/ui-shortcuts/src/index.ts`](../packages/client/ui-shortcuts/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-sidebar` | — | [`packages/client/ui-sidebar/src/index.ts`](../packages/client/ui-sidebar/src/index.ts) |

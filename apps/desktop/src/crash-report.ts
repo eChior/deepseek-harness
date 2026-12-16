@@ -6,7 +6,8 @@
  * and the renderer's recent error-level console output.
  */
 
-import { mkdir, readdir, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { inspect } from 'node:util'
 
@@ -36,12 +37,17 @@ export interface CrashReportInput {
   readonly hostDiagnostic?: string
   /** Recent renderer console lines at error level, oldest first. */
   readonly rendererConsole: readonly string[]
+  /** Last marks the Host wrote before it died; empty when it wrote none. */
+  readonly hostTrace?: readonly string[]
   readonly app: CrashReportApp
   readonly time: Date
 }
 
 /** File name prefix every report shares. */
 export const CRASH_REPORT_PREFIX = 'crash-'
+
+/** Host marks kept in a report; enough to cover a boot, short enough to read. */
+const HOST_TRACE_LINES = 20
 
 /** The exact generated file name syntax; pruning touches only files that match it. */
 const CRASH_REPORT_NAME = /^crash-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-(?:host|web-boot|renderer|main)\.log$/u
@@ -123,6 +129,9 @@ export function renderCrashReport(input: CrashReportInput): string {
     boundedErrorSection(input.error),
     '',
     ...(input.hostDiagnostic === undefined ? [] : ['--- host diagnostic (as reported by the Host process) ---', input.hostDiagnostic, '']),
+    ...(input.hostTrace === undefined || input.hostTrace.length === 0
+      ? []
+      : ['--- host boot trace (last marks before it exited) ---', ...input.hostTrace, '']),
     '--- renderer console (error level, oldest first) ---',
     consoleSection,
     '',
@@ -144,11 +153,31 @@ function boundedErrorSection(error: unknown): string {
  * @param input - the failure and its context.
  * @returns the written file path, or `undefined` when writing failed.
  */
+/** Read the last marks the Host process wrote before it died.
+ *
+ * A Windows access violation kills the Host without a byte on stderr, so the synchronous marks it
+ * leaves in `$DSH_HOME/logs/host-boot.log` are the only record of how far it got. Folding them
+ * into the report means one file answers "where did it die" instead of two.
+ *
+ * @returns the retained lines, oldest first; empty when the file is absent or unreadable.
+ */
+async function hostBootTrace(): Promise<readonly string[]> {
+  const configured = process.env.DSH_HOME?.trim()
+  const home = configured !== undefined && configured !== '' ? configured : join(homedir(), '.dsh')
+  try {
+    const lines = (await readFile(join(home, 'logs', 'host-boot.log'), 'utf8')).split('\n').filter(line => line !== '')
+    return lines.slice(-HOST_TRACE_LINES)
+  } catch {
+    return []
+  }
+}
+
 export async function writeCrashReport(directory: string, input: CrashReportInput): Promise<string | undefined> {
   const path = join(directory, crashReportFileName(input.time, input.source))
   try {
     await mkdir(directory, { recursive: true, mode: 0o700 })
-    await writeFile(path, renderCrashReport(input), { mode: 0o600, flag: 'wx' })
+    const trace = input.hostTrace ?? await hostBootTrace()
+    await writeFile(path, renderCrashReport({ ...input, hostTrace: trace }), { mode: 0o600, flag: 'wx' })
     return path
   } catch (error) {
     console.error('dsh desktop: crash report could not be written', path, error)

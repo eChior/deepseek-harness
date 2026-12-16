@@ -200,13 +200,15 @@ abstract validateImage(input: SaveImageAttachment): Promise<void>
 async saveImages(inputs: readonly SaveImageAttachment[]): Promise<readonly ImageAttachmentRef[]>
 
 /**
- * Admit one Host prompt and replace each uploaded image with its durable reference.
+ * Admit one Host prompt: store every uploaded image and, when the caller also supplies
+ * a reader, keep the text it read beside that image.
  * Text and durable file references pass through unchanged. A prompt without image parts performs no storage operation.
  * @param content - prompt parts in message order after file receipt resolution.
- * @returns admitted prompt parts in the same order as `content`.
+ * @param reader - local image reader; its text travels beside the durable image reference.
+ * @returns admitted prompt parts in message order, each image followed by its text.
  * @throws AttachmentError when the image batch is refused.
  */
-async admitPromptContent( content: readonly AttachmentAdmissionPart[], ): Promise<AdmittedPromptContentPart[]>
+async admitPromptContent( content: readonly AttachmentAdmissionPart[], reader?: LocalImageReader, ): Promise<AdmittedPromptContentPart[]>
 
 /**
  * Decode and durably commit one canonical base64 file upload.

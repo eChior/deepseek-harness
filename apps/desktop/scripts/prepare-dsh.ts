@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process'
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join, relative, resolve } from 'node:path'
+import * as yaml from 'js-yaml'
 import { desktopNodeEnvironment } from '../src/node-environment.ts'
 import { createRuntimeProjectMetadata } from '../src/project-manager.ts'
 import { DESKTOP_HOST_PROTOCOL_VERSION } from '../src/host-protocol.ts'
@@ -32,16 +33,20 @@ import {
 import { desktopTargetPlatform, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
 import { desktopRuntimeFileExclusion } from './runtime-file-policy.ts'
 import { selectOfficeEngine } from '../../../scripts/libreoffice-packages.mjs'
+import { applyRuntimeOverlay, pinRuntimeOverlayVersions } from './runtime-overlay.ts'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
+const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
 const BUILD_PATHS = resolveDesktopTargetBuildPaths()
 const DSH_OUTPUT_ROOT = BUILD_PATHS.dsh
 const BUILD_ROOT = mkdtempSync(join(tmpdir(), 'dsh-desktop-runtime-'))
-const STORE_ROOT = join(BUILD_ROOT, 'store')
 const RUNTIME_ROOT = BUILD_PATHS.runtime
 const PNPM_BUILD_STATE = BUILD_PATHS.dshPnpm
+// Keep the store between runs: a fresh store re-downloads every tarball.
+const STORE_ROOT = join(PNPM_BUILD_STATE, 'store')
 const PACKAGE_SET_ROOT = BUILD_PATHS.packageSet
-const NODE = join(BUILD_PATHS.electron, process.platform === 'win32' ? 'electron.exe' : 'Electron.app/Contents/MacOS/Electron')
+const NODE = join(BUILD_PATHS.electron, process.platform === 'win32' ? 'electron.exe'
+  : process.platform === 'linux' ? 'electron' : 'Electron.app/Contents/MacOS/Electron')
 const PNPM = join(RUNTIME_ROOT, 'pnpm', 'bin', 'pnpm.mjs')
 
 function manifestVersion(path: string, subject: string): string {
@@ -63,7 +68,23 @@ function desktopRelease(): DesktopRelease {
     hostProtocolVersion: DESKTOP_HOST_PROTOCOL_VERSION,
     nodeVersion: runtime.node,
     pnpmVersion: runtime.pnpm,
+    ...(typeof runtime.npm === 'string' ? { npmVersion: runtime.npm } : {}),
   })
+}
+
+/**
+ * Let the bundled runtime install this distribution's preinstalled plugins.
+ *
+ * Those plugins reach third-party packages hosted in git repositories, which pnpm refuses as a
+ * subdependency while `blockExoticSubdeps` holds its default. pnpm 11 reads that setting only from
+ * `pnpm-workspace.yaml`, so an `.npmrc` entry has no effect.
+ */
+function allowExoticSubdependencies(): void {
+  const manifest = join(BUILD_ROOT, 'pnpm-workspace.yaml')
+  const current = existsSync(manifest) ? readFileSync(manifest, 'utf8') : ''
+  if (/^blockExoticSubdeps:/mu.test(current)) return
+  const separator = current.length === 0 || current.endsWith('\n') ? '' : '\n'
+  writeFileSync(manifest, `${current}${separator}blockExoticSubdeps: false\n`)
 }
 
 function runPnpm(args: readonly string[]): Promise<void> {
@@ -75,6 +96,7 @@ function runPnpm(args: readonly string[]): Promise<void> {
     const userConfig = join(config, 'npmrc')
     mkdirSync(config, { recursive: true })
     writeFileSync(userConfig, '')
+    allowExoticSubdependencies()
     const child = spawn(NODE, [
       '--expose-internals',
       PNPM,
@@ -99,14 +121,31 @@ function runPnpm(args: readonly string[]): Promise<void> {
         XDG_CONFIG_HOME: config,
         XDG_STATE_HOME: join(PNPM_BUILD_STATE, 'state'),
       },
-      stdio: 'inherit',
+      stdio: ['ignore', 'pipe', 'pipe'],
     })
+    let output = ''
+    child.stdout?.on('data', (chunk: Buffer) => { output += chunk.toString(); process.stdout.write(chunk) })
+    child.stderr?.on('data', (chunk: Buffer) => { output += chunk.toString(); process.stderr.write(chunk) })
     child.once('error', reject)
     child.once('close', (code, signal) => {
       if (code === 0) resolvePromise()
-      else reject(new Error(`desktop runtime: pnpm exited with ${String(code ?? signal)}`))
+      else {
+        const tail = output.trim().slice(-4000)
+        reject(new Error(`desktop runtime: pnpm exited with ${String(code ?? signal)}${tail === '' ? '' : `\n${tail}`}`))
+      }
     })
   })
+}
+
+/**
+ * Read the patches the repository applies to third-party packages.
+ * @returns package name to patch file, as `patchedDependencies` names them.
+ */
+function readPatchedDependencies(): Record<string, string> {
+  const path = join(REPOSITORY_ROOT, 'pnpm-workspace.yaml')
+  if (!existsSync(path)) return {}
+  const workspace = yaml.load(readFileSync(path, 'utf8')) as { patchedDependencies?: Record<string, string> } | undefined
+  return workspace?.patchedDependencies ?? {}
 }
 
 async function main(): Promise<void> {
@@ -120,8 +159,20 @@ async function main(): Promise<void> {
     await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:stage-packages', async () => {
       copyFileSync(join(PACKAGE_SET_ROOT, DESKTOP_PACKAGE_SET_FILE), join(BUILD_ROOT, DESKTOP_PACKAGE_SET_FILE))
       cpSync(join(PACKAGE_SET_ROOT, DESKTOP_PACKAGES_DIR), join(BUILD_ROOT, DESKTOP_PACKAGES_DIR), { recursive: true })
-      createRuntimeProjectMetadata(BUILD_ROOT, release)
+      const patched = readPatchedDependencies()
+      if (Object.keys(patched).length > 0) {
+        cpSync(join(REPOSITORY_ROOT, 'patches'), join(BUILD_ROOT, 'patches'), { recursive: true })
+      }
+      createRuntimeProjectMetadata(BUILD_ROOT, release, patched)
     })
+    // Windows 7 build: install exactly the dependency versions the runtime overlay was built for.
+    const win7Overlay = process.env.DSH_WIN7_RUNTIME_OVERLAY
+    if (win7Overlay !== undefined && win7Overlay !== '') {
+      await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:win7-pins', async () => {
+        const pins = pinRuntimeOverlayVersions(resolve(win7Overlay), join(BUILD_ROOT, 'pnpm-workspace.yaml'))
+        for (const [name, version] of Object.entries(pins)) console.log(`win7 pin: ${name}@${version}`)
+      })
+    }
     await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:lockfile', () => runPnpm(['install', '--lockfile-only']))
     verifyDesktopCoreLockfile(
       readFileSync(join(BUILD_ROOT, 'pnpm-lock.yaml'), 'utf8'),
@@ -141,6 +192,12 @@ async function main(): Promise<void> {
         filter: source => desktopRuntimeFileExclusion(relative(modules, source), target, officeEngine) === undefined,
       })
     })
+    // Windows 7 build: replace and add runtime files before the descriptor records their digests.
+    if (win7Overlay !== undefined && win7Overlay !== '') {
+      await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:win7-overlay', async () => {
+        for (const path of applyRuntimeOverlay(resolve(win7Overlay), DSH_OUTPUT_ROOT)) console.log(`win7 overlay: ${path}`)
+      })
+    }
     writeFileSync(join(DSH_OUTPUT_ROOT, 'package.json'), `${JSON.stringify({
       name: '@deepseek-ai/dsh-desktop-runtime', private: true, version: release.version, type: 'module',
       dependencies: Object.fromEntries(packageSet.packages.map(entry => [entry.name, entry.version])),

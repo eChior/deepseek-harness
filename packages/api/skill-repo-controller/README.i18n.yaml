@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/api/skill-repo-controller/README.md
+/:
+  en: bc6f8181d49c908c
+  zh: 657fd0af0628343d
+/deepseek-ai-dsh-api-skill-repo-controller:
+  en: b3f8ef3275691739
+  zh: 46613ae05c09870e
+/deepseek-ai-dsh-api-skill-repo-controller/summary:
+  en: 2609af8420ea8bee
+  zh: 6e35f6c42200b6f6
+/deepseek-ai-dsh-api-skill-repo-controller/table-of-contents:
+  en: c910fb46894c7cb8
+  zh: f22f861c608ba30f
+/deepseek-ai-dsh-api-skill-repo-controller/use-this-package:
+  en: 6a6bd97520b4d4bd
+  zh: b192a32f5b3683a1
+/deepseek-ai-dsh-api-skill-repo-controller/understand-the-implementation:
+  en: 5c5fa1a7e35ecdbb
+  zh: 84fd3f60711c721e
+/deepseek-ai-dsh-api-skill-repo-controller/further-exploration:
+  en: c078ba7890cf93c2
+  zh: 682488ae40b93010
+/deepseek-ai-dsh-api-skill-repo-controller/dev-note:
+  en: 0acea6b72d7c9861
+  zh: a3cd143561ed283f
+/deepseek-ai-dsh-api-skill-repo-controller/model-experience:
+  en: 1adf8fd446d9df57
+  zh: 422441adbbbd125b
+/deepseek-ai-dsh-api-skill-repo-controller/model-experience/kv-cache-effect:
+  en: 60677d97d2c7b372
+  zh: 2b6219b7b20e92e5
+/deepseek-ai-dsh-api-skill-repo-controller/known-limitations-and-deferred-work:
+  en: e24056e25e1b0f71
+  zh: a1af49e49161f5d4

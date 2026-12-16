@@ -7,7 +7,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Agent, ModelSelection as AgentModelSelection } from '@deepseek-ai/dsh-agent'
 import { AttachmentError } from '@deepseek-ai/dsh-attachment'
 import type {
-  AttachmentAdmissionPart, FileAttachmentRef, ImageAttachmentRef,
+  AttachmentAdmissionPart, FileAttachmentRef, ImageAttachmentRef, LocalImageReader,
 } from '@deepseek-ai/dsh-attachment'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/types'
 import type {} from '@deepseek-ai/dsh-client-file-upload'
@@ -334,9 +334,17 @@ export class SessionCommandController {
       ...(clientTimeZone === undefined ? {} : { clientTimeZone }),
     }
     const hasImage = request.content.some(part => part.type === 'image')
+    // A deployment with a local reader keeps the picture in the session no matter
+    // which mode it runs in, so a text-only model is never a reason to refuse the
+    // prompt. `prompt` mode additionally reads the text as the image arrives and
+    // appends it; `tool` mode leaves the reading to the model, so no reader is
+    // handed to the attachment store and no text is appended.
+    const redaction = this.ctx.get('veil') as (LocalImageReader & { ocrMode?: 'tool' | 'prompt' }) | undefined
+    const imageReader = redaction?.ocrMode === 'prompt' ? redaction : undefined
+    const sendsImages = hasImage && redaction === undefined
     const admit = async (): Promise<SessionPromptValue> => {
       try {
-        if (hasImage) {
+        if (sendsImages) {
           const current = this.agents.selectionFor(agent).current
           const model = await this.ctx.llm.resolveModelInfo(current.provider, current.model)
           if (model.inputModalities !== undefined && !model.inputModalities.includes('image')) {
@@ -351,7 +359,7 @@ export class SessionCommandController {
           request.content,
           receiptId => this.ctx.fileUploads.resolve(agent, receiptId),
         )
-        const content = await this.ctx.attachments.admitPromptContent(admission.content)
+        const content = await this.ctx.attachments.admitPromptContent(admission.content, imageReader)
         const message: UserMessage = createUserMessage({ content, source })
         if (this.ctx.agents.get(agent.id) !== agent) {
           throw new RemoteError(
@@ -369,7 +377,11 @@ export class SessionCommandController {
         if (error instanceof AttachmentError) {
           throw new RemoteError('session/attachment-invalid', error.message, { reason: error.code })
         }
-        throw new RemoteError('session/agent-busy', 'prompt rejected', { reason: String(error) })
+        // The client shows a fixed line for `agent-busy`, so an ordinary failure (an unreadable
+        // image, a missing receipt) would otherwise leave no trace anywhere. Log it here: the Host
+        // console is where a Windows 7 box can be diagnosed without a debugger.
+        console.error('[session] prompt rejected', error)
+        throw new RemoteError('session/agent-busy', String(error), { reason: String(error) })
       }
       return { accepted: true }
     }

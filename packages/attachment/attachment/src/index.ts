@@ -43,6 +43,28 @@ export type {
   StoredImageAttachment,
 } from './types.ts'
 
+/**
+ * What this store needs from a local image reader.
+ *
+ * Declared here instead of imported so the attachment layer stays independent of
+ * whichever plugin reads images: a deployment without one stores images and sends
+ * them as pictures. A reader is expected to hand back text that has already been
+ * redacted; with one, the stored image stays in the session and every model request
+ * carries that text instead of the pixels.
+ */
+export interface LocalImageReader {
+  /**
+   * Read one encoded image and return the text it held.
+   * @param data The image as canonical base64.
+   * @param mediaType Its declared media type.
+   * @returns The text, or undefined when this machine cannot read the image.
+   */
+  recognizeImage(data: string, mediaType: string): Promise<string | undefined>
+}
+
+/** What a session records in place of an image this machine could not read. */
+const UNREAD_IMAGE_PLACEHOLDER = '[图片-未能识别]'
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     attachments: AttachmentStore
@@ -105,19 +127,48 @@ export abstract class AttachmentStore extends Service {
   }
 
   /**
-   * Admit one Host prompt and replace each uploaded image with its durable reference.
+   * Admit one Host prompt: store every uploaded image and, when the caller also supplies
+   * a reader, keep the text it read beside that image.
    * Text and durable file references pass through unchanged. A prompt without image parts performs no storage operation.
    * @param content - prompt parts in message order after file receipt resolution.
-   * @returns admitted prompt parts in the same order as `content`.
+   * @param reader - local image reader; its text travels beside the durable image reference.
+   * @returns admitted prompt parts in message order, each image followed by its text.
    * @throws AttachmentError when the image batch is refused.
    */
   async admitPromptContent(
     content: readonly AttachmentAdmissionPart[],
+    reader?: LocalImageReader,
   ): Promise<AdmittedPromptContentPart[]> {
     if (content.every(part => part.type !== 'image')) {
       return content.map(part => part.type === 'text'
         ? { type: 'text', text: part.text }
         : { type: 'file', attachment: part.attachment })
+    }
+    // A caller with a reader stores the image and appends the text that reader saw,
+    // so the session still shows the picture while a text-only route replaces the
+    // image block with its placeholder and answers from the text beside it.
+    if (reader !== undefined) {
+      const images = content.filter(part => part.type === 'image')
+      const [refs, texts] = await Promise.all([
+        admitEncodedImages(this, images),
+        // A reader that hangs or fails must not take the message down with it: the picture is
+        // the user's content, the recognized text is an extra. Windows 7 ships a .NET Framework
+        // reader that can stall on a machine without the runtime, and a rejected admission here
+        // leaves the user unable to send anything at all.
+        Promise.all(images.map(image => reader.recognizeImage(image.data, image.mediaType).catch(() => undefined))),
+      ])
+      const admitted: AdmittedPromptContentPart[] = []
+      let index = 0
+      for (const part of content) {
+        if (part.type === 'text') admitted.push({ type: 'text', text: part.text })
+        else if (part.type === 'file') admitted.push({ type: 'file', attachment: part.attachment })
+        else {
+          admitted.push({ type: 'image', attachment: refs[index] as ImageAttachmentRef })
+          admitted.push({ type: 'text', text: texts[index] ?? UNREAD_IMAGE_PLACEHOLDER })
+          index += 1
+        }
+      }
+      return admitted
     }
     const refs = await admitEncodedImages(this, content.filter(part => part.type === 'image'))
     let next = 0

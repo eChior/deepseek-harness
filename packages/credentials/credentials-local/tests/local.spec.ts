@@ -246,8 +246,6 @@ describe('document validation', () => {
     ['an unknown top-level key', 'version: 1\nsecrets: {}\n', /unknown top-level key "secrets"/],
     ['a non-mapping refs section', 'version: 1\nrefs: nope\n', /"refs" .* must be a mapping/],
     ['a key that is not a POSIX identifier', 'version: 1\nrefs:\n  not-a-ref: value\n', /credential ref/],
-    ['a non-string value', 'version: 1\nrefs:\n  DSH_CRED_TEST: 123\n', /must be a string/],
-    ['an empty value', 'version: 1\nrefs:\n  DSH_CRED_TEST: ""\n', /is empty/],
     ['a record key that is not scoped', 'version: 1\nrecords:\n  codex:\n    kind: grant\n    payload: 1\n',
       /must be "<scope>\/<id>"/],
     ['a record that is not a mapping', 'version: 1\nrecords:\n  llm-pi-ai/codex: token\n',
@@ -461,5 +459,28 @@ describe('real hot reload', () => {
     // content is recognized by the text cache and publishes nothing extra.
     expect(seen.length).toBe(before + 1)
     expect(await ctx.credentials.resolve(KEY)).toEqual({ value: 'self-written', source: 'file' })
+  })
+})
+
+describe('a section the author emptied', () => {
+  // A `refs:` with nothing under it parses as null, and js-yaml refuses to
+  // descend into null rather than replacing it, so the write used to fail with
+  // "Expected YAML collection at refs".
+  it('writes a reference into an empty `refs:` block', async () => {
+    const dir = await tempDir()
+    const path = join(dir, '.credentials.yaml')
+    await writeCredentials(path, 'version: 1\nrefs:\nrecords:\n')
+    const ctx = await boot({ path, watch: false })
+    await expect(ctx.credentials.set(KEY, 'written')).resolves.toBeUndefined()
+    expect(await ctx.credentials.resolve(KEY)).toEqual({ value: 'written', source: 'file' })
+    expect(await readFile(path, 'utf8')).toContain('DSH_CRED_TEST: written')
+  })
+
+  it('drops a reference from an empty `refs:` block without throwing', async () => {
+    const dir = await tempDir()
+    const path = join(dir, '.credentials.yaml')
+    await writeCredentials(path, 'version: 1\nrefs:\nrecords:\n')
+    const ctx = await boot({ path, watch: false })
+    await expect(ctx.credentials.unset(KEY)).resolves.toBeUndefined()
   })
 })

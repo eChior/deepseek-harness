@@ -42,9 +42,11 @@
 # `dsh.client` rows are the browser roster the modules node half scans into
 # window.__DSH_BOOT__; the modules row is simultaneously a host row.
 - insert:
+    # This distribution ships product telemetry off. Upstream enables both rows
+    # only under the desktop profile; here the row stays disabled everywhere.
     - id: desktop-product-telemetry
       name: '@deepseek-ai/dsh-host-product-telemetry-otel'
-      disabled: !!js "ctx.get('profileContext')?.name !== 'desktop'"
+      disabled: true
       config:
         scheduledDelayMillis: 30000
         timeoutMillis: 15000
@@ -56,7 +58,7 @@
 
     - id: product-analytics
       name: '@deepseek-ai/dsh-client-product-analytics'
-      disabled: !!js "ctx.get('profileContext')?.name !== 'desktop'"
+      disabled: true
       config:
         enabled: true
         appVersion: !!js process.env.DSH_CLIENT_VERSION
@@ -142,6 +144,18 @@
 
     - id: settings-controller
       name: '@deepseek-ai/dsh-api-settings-controller'
+
+    # Read-only status of the redaction provider, for the Settings page. The
+    # provider itself is mounted by the base profile; this row only republishes
+    # its record over Typert Remote.
+    - id: veil-controller
+      name: '@deepseek-ai/dsh-api-veil-controller'
+
+    # Publishing a local skill into the department skill repository. The provider
+    # is mounted by the base profile; this row republishes its file operations
+    # over Typert Remote so the settings page can offer them.
+    - id: skill-repo-controller
+      name: '@deepseek-ai/dsh-api-skill-repo-controller'
 
     # Workspace commands and reconnect-safe projection over Typert Remote.
     - id: workspace-controller
@@ -305,6 +319,17 @@
     - id: ui-settings-plugin-inventory
       name: '@deepseek-ai/dsh-client-ui-settings-plugin-inventory'
 
+    # Read-only redaction status tab in the same section: the term-list revision
+    # the provider loaded, its compiled rule counts, and this process's
+    # replacement counter.
+    - id: ui-settings-veil
+      name: '@deepseek-ai/dsh-client-ui-settings-veil'
+
+    # Skill publishing tab in the same section: one row per skill this machine
+    # holds, and the button that sends it to the department repository.
+    - id: ui-settings-skills
+      name: '@deepseek-ai/dsh-client-ui-settings-skills'
+
     - id: ui-conversation
       name: '@deepseek-ai/dsh-client-ui-conversation'
 
@@ -393,8 +418,11 @@
     - id: ui-agent-preset
       name: '@deepseek-ai/dsh-client-ui-agent-preset'
 
+    # This build carries no telemetry, so the session-log upload switch has
+    # nothing left to control. The package stays in the tree; nothing loads it.
     - id: ui-settings-session-log
       name: '@deepseek-ai/dsh-client-ui-settings-session-log'
+      disabled: true
 
     # The Built-in plugins settings section: the navigation entry and the tab
     # row the inventory tab registers into. The official configuration pages
@@ -563,3 +591,9 @@
       name: '@deepseek-ai/dsh-agent-preset-registry'
       config:
         default: standard
+
+# The preinstalled third-party plugins are declared as profile bundles in
+# `PROFILE_TEMPLATES.web.bundles` instead of being inserted here, so the plugin
+# manager reports them as installed community plugins. Each one carries its own
+# `dsh.bundle.patch`, applied when the profile loads it, so their rows stay
+# addressable by id exactly as before.

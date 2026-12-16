@@ -16,7 +16,7 @@ import type {
 } from '@deepseek-ai/dsh-attachment'
 import { normalizeImage } from './normalization.ts'
 import type { NormalizationPolicy } from './normalization.ts'
-import { detectImage, probeImage } from './image.ts'
+import { detectImage, probeImage, sharpUnavailable } from './image.ts'
 import type { DetectedImage } from './image.ts'
 
 const ID_PATTERN = /^sha256:([a-f0-9]{64})$/
@@ -59,7 +59,25 @@ async function inspectMetadata(
   limits: ImageAttachmentLimits,
 ): Promise<DetectedImage> {
   if (data.byteLength === 0) throw new AttachmentError('Image is empty.', 'INVALID_IMAGE')
-  const detected = await detectImage(data, { maxPixels: limits.maxImagePixels, maxDimension: limits.maxImageDimension })
+  let detected: DetectedImage
+  try {
+    detected = await detectImage(data, { maxPixels: limits.maxImagePixels, maxDimension: limits.maxImageDimension })
+  } catch (error) {
+    // A machine whose Sharp cannot load has no way to decode the bytes, so refusing them here
+    // would make images unusable rather than merely unchecked. Take the declared type and let
+    // the upload through with unknown dimensions.
+    if (!sharpUnavailable(error)) throw error
+    return {
+      mediaType: declaredMediaType,
+      width: 1,
+      height: 1,
+      animated: false,
+      carriesMetadata: false,
+      depth: 'uchar',
+      space: 'srgb',
+      hasAlpha: declaredMediaType !== 'image/jpeg',
+    }
+  }
   if (detected.mediaType !== declaredMediaType) throw new AttachmentError('Declared image type does not match its bytes.', 'IMAGE_TYPE_MISMATCH')
   return detected
 }

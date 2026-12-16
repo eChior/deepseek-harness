@@ -142,6 +142,8 @@ export const SERVICE_PAGE: Record<string, string> = {
   workspaceChanges: 'deliverables.md',
   terminalController: 'workspace.md',
   directoryPickerController: 'workspace.md',
+  veil: 'session.md',
+  skillRepo: 'skills.md',
 }
 
 /**
@@ -202,6 +204,7 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   sidebarRight: 'client-side right-Sidebar navigation face — packages/client/ui-sidebar-right/README.md owns the API',
   sidebarRightTabs: 'client-side right-Sidebar tab-type registry — packages/client/ui-sidebar-right/README.md owns the API',
   documentPreviews: 'client-side document renderer registry — docs/subsystems/sidebar-right.md owns the API',
+  settingsShell: 'client-side settings shell service — packages/client/ui-settings-shell/README.md owns the API',
 }
 
 /**
@@ -844,6 +847,10 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   ConnectionTrustRequest: 'transport authentication input is owned by packages/client/connection/src/rpc.ts',
   PeerAdmission: 'Peer admission outcome is owned by packages/client/connection/src/rpc.ts',
   PeerScope: 'Peer scope contract is owned by packages/typert/protocol/src/types.ts',
+  LocalSkillView: 'Skill publishing rows are owned by packages/skill/skill-repo/README.md and src/upload.ts',
+  SkillUploadView: 'Skill publishing results are owned by packages/skill/skill-repo/README.md and src/upload.ts',
+  SkillEntryView: 'Publishing rows are owned by packages/skill/skill-repo/README.md and src/index.ts',
+  DepartmentSkillView: 'Department listing rows are owned by packages/skill/skill-repo/README.md and src/index.ts',
   ConnectionIndexRequest: 'frontend authentication request is owned by packages/client/connection/src/rpc.ts',
   ConnectionIndexResponse: 'frontend authentication response is owned by packages/client/connection/src/rpc.ts',
   Profile: 'resolved profile layers are owned by packages/boot/app-boot/README.md',
@@ -866,6 +873,18 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   PresetMetadata: 'preset display text is owned by packages/preset/agent-preset-registry/README.md',
   BashEnvContributor: 'service-local extension type is owned by packages/shell/tool-bash/src/index.ts',
   BashEnvVariableInfo: 'service-local metadata type is owned by packages/shell/tool-bash/src/index.ts',
+  RedactionStatus: 'provider status record is owned by packages/security/veil/README.md',
+  RosterPerson: 'staff directory record is owned by packages/security/veil/README.md',
+  LocalTermFile: 'uploaded term-list description is owned by packages/security/veil/README.md',
+  RestoreOutcome: 'document write-back report is owned by packages/security/veil/README.md',
+  ImageTextLayout: 'picture layout record is owned by packages/security/veil/README.md',
+  RedactablePart: 'prompt part contract is owned by packages/security/veil/README.md',
+  RedactionEntry: 'entry of the redaction map is owned by packages/security/veil/README.md',
+  TermRequest: 'queued term-request record is owned by packages/security/veil/README.md',
+  TermRequestDelivery: 'delivery outcome record is owned by packages/security/veil/README.md',
+  TermRequestSink: 'deployment-supplied delivery contract is owned by packages/security/veil/README.md',
+  LocalImageReader: 'caller-supplied reader contract is owned by packages/attachment/attachment/README.md',
+  SkillRepositoryStatus: 'mirror status record is owned by packages/skill/skill-repo/README.md',
   CompactionAgentContext: 'compaction service input is owned by packages/compaction/compaction/src/index.ts',
   ManualCompactAgentContext: 'manual compaction service input is owned by packages/compaction/compaction/src/index.ts',
   ClientResponse: 'wire response message is owned by packages/client/connection/src/rpc.ts',

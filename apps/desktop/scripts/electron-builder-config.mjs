@@ -1,6 +1,6 @@
 import { officePackageDirectories } from '../../../scripts/libreoffice-packages.mjs'
 import { X509Certificate } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -35,6 +35,25 @@ import {
 } from './macos-app-update-config.mjs'
 
 /**
+ * electron-builder's own dependency list for deb targets. Declaring `depends` replaces that list
+ * wholesale instead of extending it, so a project that needs one more library has to repeat the
+ * rest of it here.
+ */
+const DEFAULT_DEB_DEPENDS = ['libgtk-3-0', 'libnotify4', 'libnss3', 'libxss1', 'libxtst6', 'xdg-utils', 'libatspi2.0-0', 'libuuid1', 'libsecret-1-0']
+
+/**
+ * Collect the bundled reader archive for one platform, when the build fetched it.
+ * @param {string} name - Archive file name under `resources/ocr`.
+ * @returns {Array<{ from: string, to: string }>} Zero or one extraResources entry.
+ */
+function readerResources(name) {
+  const path = fileURLToPath(new URL(`../resources/ocr/${name}`, import.meta.url))
+  if (existsSync(path)) return [{ from: path, to: `ocr/${name}` }]
+  console.warn(`No bundled reader archive at ${path}; this build ships without one.`)
+  return []
+}
+
+/**
  * Create electron-builder configuration from one release environment.
  * @param {NodeJS.ProcessEnv} env - Packaging environment.
  * @param {NodeJS.Platform} hostPlatform - Build-host platform used when no explicit target is present.
@@ -51,10 +70,15 @@ export function createElectronBuilderConfig(
   preparedRuntimeVersion = undefined,
 ) {
   const appId = resolveDesktopAppId(env)
-  const policy = resolveDesktopPolicyEnvironment(env)
   const targetPlatform = env.DSH_DESKTOP_TARGET_PLATFORM
   const resolvedPlatform = targetPlatform ?? hostPlatform
   const resolvedArch = env.DSH_DESKTOP_TARGET_ARCH ?? hostArch
+  // The mandatory-update policy is implemented for Windows and macOS only. main.ts throws
+  // "desktop policy: unsupported platform" the moment a packaged manifest carries one on any
+  // other platform, so a Linux build that ships the policy greets the user with the fatal
+  // startup dialog instead of a window. Omitting it here is what makes the Linux app
+  // launchable. Auto updates are unaffected: they read app-update.yml, not this policy.
+  const policy = ['win32', 'darwin'].includes(resolvedPlatform) ? resolveDesktopPolicyEnvironment(env) : undefined
   if (env.DSH_DESKTOP_UNSIGNED !== undefined && !['0', '1'].includes(env.DSH_DESKTOP_UNSIGNED)) {
     throw new Error('desktop package: DSH_DESKTOP_UNSIGNED must be 0 or 1')
   }
@@ -62,6 +86,7 @@ export function createElectronBuilderConfig(
   if (unsigned && resolvedPlatform !== 'win32') throw new Error('desktop package: unsigned builds require Windows')
   const packagesMacOS = targetPlatform === 'darwin' || (targetPlatform === undefined && hostPlatform === 'darwin')
   const packagesWindows = resolvedPlatform === 'win32'
+  const packagesLinux = resolvedPlatform === 'linux'
   if (resolvedPlatform === 'win32') installWindowsDirectoryInstaller()
   const macOSSigning = packagesMacOS ? resolveMacOSSigningEnvironment(env) : undefined
   if (packagesMacOS) resolveMacOSNotarizationEnvironment(env)
@@ -69,8 +94,16 @@ export function createElectronBuilderConfig(
   let primaryRuntimeDestination
   let dshDestination
   let windowsCode = []
+  // The Windows 7 lane names a prebuilt Electron tree; its reader is a different build.
+  const legacyWindowsBuild = env.DSH_WIN7_ELECTRON_DIST !== undefined && env.DSH_WIN7_ELECTRON_DIST !== ''
   const unpack = ['**/*.{node,dylib,dll,so,exe}', '**/*.so.*', '**/spawn-helper', '**/@vscode/ripgrep-*/bin/rg',
-    `**/node_modules/@deepseek-ai/libreoffice-kit-${resolvedPlatform}-${resolvedArch}/**/*`]
+    `**/node_modules/@deepseek-ai/libreoffice-kit-${resolvedPlatform}-${resolvedArch}/**/*`,
+    // A spawned interpreter cannot read inside app.asar: the write-back script
+    // and the image reader have to exist as real files next to the archive.
+    '**/node_modules/@deepseek-ai/dsh-veil/assets/*',
+    // The Windows 7 Host runs on the bundled standalone Node, which cannot read app.asar;
+    // the whole dsh tree it loads has to exist as real files beside the archive.
+    ...(legacyWindowsBuild ? ['dsh/**'] : [])]
   const windowsSigner = packagesWindows && !unsigned
     ? createWindowsTokenSigner({
         certificateFile: env.DSH_DESKTOP_WINDOWS_CER_FILE,
@@ -90,7 +123,10 @@ export function createElectronBuilderConfig(
   if (windowsSigner !== undefined) {
     installWindowsNsisBootstrapSigner({ sign: windowsSigner })
   }
-  const update = unsigned ? undefined : resolveDesktopAutoUpdateConfig(env, resolvedPlatform, resolvedArch)
+  // An unsigned build still ships an update feed. This distribution's installers are unsigned on
+  // both targets, and electron-updater only compares versions out of the channel metadata; without
+  // the feed the packaged application refuses to check for updates at all.
+  const update = resolveDesktopAutoUpdateConfig(env, resolvedPlatform, resolvedArch)
   if (preparedRuntime !== undefined) buildPaths.dsh = preparedRuntime
   // electron-builder merges extraMetadata into the packaged manifest, so a build version here reaches
   // the artifact names, the update feed, and the installed app.getVersion() the updater compares against.
@@ -102,13 +138,16 @@ export function createElectronBuilderConfig(
     protocols: [{ name: 'DeepSeek Harness', schemes: ['dsh'] }],
     extraMetadata: {
       dshDesktopAppId: appId,
-      dshMandatoryUpdatePolicy: policy,
+      ...policy === undefined ? {} : { dshMandatoryUpdatePolicy: policy },
       ...buildVersion === productVersion ? {} : { version: buildVersion },
       ...packaged === undefined ? {} : { dshBuildCommit: packaged.commit, dshBuildDirty: packaged.dirty },
     },
-    productName: 'DeepSeek Harness',
+    productName: '益办公',
     // Unsigned builds carry their own suffix so a shared file can never pass for a release artifact.
     artifactName: `deepseek-harness-\${version}-\${os}-\${arch}${unsigned ? '-unsigned' : ''}.\${ext}`,
+    // Lands in the generated update metadata, so the desktop update confirmation can show the
+    // notes; a build without the variable keeps today's notes-free dialogs.
+    ...env.DSH_DESKTOP_RELEASE_NOTES ? { releaseInfo: { releaseNotes: env.DSH_DESKTOP_RELEASE_NOTES } } : {},
     directories: { output: unsigned ? buildPaths.unsignedArtifacts : buildPaths.artifacts },
     asar: true,
     electronDist: buildPaths.electron,
@@ -143,10 +182,47 @@ export function createElectronBuilderConfig(
     asarUnpack: unpack,
     extraResources: [
       { from: buildPaths.runtime, to: 'runtime' },
-      { from: fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)), to: 'icon.png' },
+      // Deployed knowledge-base settings the first start copies into the user's home;
+      // the plugin's public package ships none of its own.
+      ...(existsSync(fileURLToPath(new URL('../resources/weknora.json', import.meta.url)))
+        ? [{ from: fileURLToPath(new URL('../resources/weknora.json', import.meta.url)), to: 'weknora.json' }]
+        : []),
+
+      // The About panel reads resources/icon.png at runtime; Linux builds must ship the Linux icon
+      // instead of the Windows one used for tray and taskbar assets.
+      { from: fileURLToPath(new URL(packagesLinux ? '../resources/icon.png' : '../resources/icon-windows.png', import.meta.url)), to: 'icon.png' },
       // Windows tray bitmaps; macOS keeps the Dock and ships no menu bar icon.
       ...(packagesWindows ? [{ from: fileURLToPath(new URL('../resources/tray-windows.ico', import.meta.url)), to: 'tray.ico' }] : []),
+      // The Linux tray loads a PNG: a GTK/AppIndicator icon host cannot read the Windows ICO.
+      ...(packagesLinux ? [{ from: fileURLToPath(new URL('../resources/tray.png', import.meta.url)), to: 'tray.png' }] : []),
+      // There is no LibreOffice engine for Linux, so the Office skill runs this WPS-backed CLI
+      // instead. The build compiles wps2pdf from the source next to the shim; sources are not shipped.
+      ...(packagesLinux ? [{ from: fileURLToPath(new URL('../resources/wps', import.meta.url)), to: 'wps', filter: ['**/*', '!**/*.cpp'] }] : []),
+      // The reader that takes text out of pictures travels with the client, one archive per
+      // platform: an installation unpacks only its own, and a machine with no route to the
+      // intranet gets the same reader as one that has it. The archives are release assets, not
+      // repository files — a pack this large does not make it through the proxy — so
+      // `scripts/fetch-reader.mjs` collects them before a release build.
+      // Each Windows lane carries only the reader its machines can run: the 6.x lane needs the
+      // .NET Framework build, the Windows 10/11 lane the .NET 10 one. Shipping both would double
+      // the archive this installer has to carry for a machine that can only use one.
+      ...(packagesWindows
+        ? readerResources(legacyWindowsBuild ? 'dsh-ocr-win7-x64.zip' : 'dsh-ocr-win-x64.zip')
+        : []),
+      ...(packagesLinux ? readerResources('dsh-ocr-linux-arm64.zip') : []),
     ],
+    // Windows 7 has no MFCreateDXGIDeviceManager; the overlay builds MFPlat.dll to answer it and
+    // forwards the rest of the DLL's exports. It has to sit beside the executable rather than
+    // under resources/, because the loader searches the application directory first.
+    ...(legacyWindowsBuild && env.DSH_WIN7_RUNTIME_OVERLAY !== undefined
+      ? {
+          extraFiles: [{
+            from: join(env.DSH_WIN7_RUNTIME_OVERLAY, 'mfplat'),
+            to: '.',
+            filter: ['*.dll'],
+          }],
+        }
+      : {}),
     mac: {
       icon: fileURLToPath(new URL('../resources/icon-macos.png', import.meta.url)),
       category: 'public.app-category.developer-tools',
@@ -222,6 +298,11 @@ export function createElectronBuilderConfig(
     },
     win: {
       icon: fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)),
+      // The product name is the Chinese brand the shortcut and the uninstall entry show; the
+      // executable alone keeps the file name earlier releases shipped, so an in-place upgrade
+      // replaces the binary instead of leaving a second one beside it, and so every shortcut,
+      // protocol handler and task-manager row that already points at that name keeps working.
+      executableName: 'DeepSeek Harness',
       forceCodeSigning: !unsigned,
       signtoolOptions: {
         sign: windowsSigner,
@@ -231,8 +312,52 @@ export function createElectronBuilderConfig(
       target: ['nsis'],
     },
     linux: {
+      // A single-file icon lands in hicolor/<w>x<h>/apps using the source file's own pixel size,
+      // so a 1104px source produced /usr/share/icons/hicolor/1104x1104/apps/deepseek-harness.png
+      // — a directory no desktop index scans, which is why the menu entry fell back to a generic
+      // icon. The directory form installs the standard sizes (512/256/128/64/48/32) instead.
+      icon: fileURLToPath(new URL('../resources/icons', import.meta.url)),
+      executableName: 'deepseek-harness',
       category: 'Development',
-      target: ['AppImage'],
+      // deb packaging requires a maintainer; AppImage ignores it.
+      maintainer: 'eChior <eChior@users.noreply.github.com>',
+      synopsis: 'DeepSeek Harness desktop application for Linux',
+      desktop: {
+        entry: {
+          // Pinned to the name main.ts sets with app.setName, so the menu entry and the running
+          // window resolve the same icon instead of the taskbar falling back to a generic one.
+          StartupWMClass: 'deepseek-harness',
+          Keywords: 'deepseek;harness;dsh;ai;',
+        },
+      },
+      // AppImage is the auto-update carrier; deb and tar.gz are additional install formats.
+      target: ['AppImage', 'deb', 'tar.gz'],
+    },
+    deb: {
+      // dpkg accepts only lower-case ASCII letters, digits and `+ - .` in a package name, so the
+      // field cannot carry the Chinese product name: the binary package keeps the release's own
+      // name while only the desktop entry and the window title show the brand.
+      packageName: 'deepseek-harness',
+      // The stock list stops at the GUI toolkits, and those are the only hard requirements: a
+      // dependency apt cannot resolve makes the whole package refuse to install, which is a far
+      // worse outcome than a missing optional feature.
+      depends: [...DEFAULT_DEB_DEPENDS],
+      // Chromium publishes its Linux tray icon through libappindicator, so a machine without that
+      // library shows no tray icon at all; Kylin and UOS ship either the ayatana fork or the
+      // original, hence the alternatives syntax. Git backs the plugin manager's `github:`
+      // dependencies, which pnpm resolves through the system git. Both are recommended rather
+      // than required, so apt still fetches them when it can and the install proceeds when it
+      // cannot.
+      recommends: ['libayatana-appindicator3-1 | libappindicator3-1', 'git'],
+      // dpkg decompresses `data.tar` before the post-install script runs, and the xz payload
+      // fpm emits by default costs minutes on the machines this build targets. gzip reads
+      // several times faster for a payload roughly a third larger, which is the better trade
+      // for an installer people wait on. zstd would be faster still but needs dpkg 1.21+, and
+      // Kylin ships 1.19.
+      compression: 'gz',
+      // Domestic Linux (Kylin/UOS) needs the sandbox helper marked SUID and the hicolor cache
+      // refreshed before the menu entry shows its icon; the stock template does neither.
+      afterInstall: fileURLToPath(new URL('./linux-after-install.sh', import.meta.url)),
     },
     nsis: {
       installerSidebar: join(buildPaths.root, 'installer-ui', 'uninstaller-sidebar.bmp'),
@@ -245,6 +370,10 @@ export function createElectronBuilderConfig(
       installerLanguages: ['en_US', 'zh_CN'],
       differentialPackage: true,
     },
+    // Ship only the two locales this distribution is used in. Electron's runtime otherwise
+    // carries ~50 language packs that dpkg must unpack one by one on every install, which is
+    // noticeable on the arm64 machines this build targets.
+    electronLanguages: ['en-US', 'zh-CN'],
     detectUpdateChannel: false,
     publish: update === undefined ? null : [{ provider: 'generic', url: update.publicUrl, channel: 'nightly' }],
   }

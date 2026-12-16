@@ -4,7 +4,7 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { isRunningAccountTask } from '@deepseek-ai/dsh-deepseek-account'
 import type {} from '@deepseek-ai/dsh-agent'
 import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountDetails, AccountUserId } from '@deepseek-ai/dsh-deepseek-account/types'
-import type { AccountView, SignInAttemptId } from './types.ts'
+import type { AccountView, ExternalSessionInput, SignInAttemptId } from './types.ts'
 
 /** Account commands and reconnect-safe state stream. */
 export class AccountController extends TypertRemoteService {
@@ -73,6 +73,15 @@ export class AccountController extends TypertRemoteService {
    */
   @Remote
   cancelSignIn(attemptId: SignInAttemptId): Promise<AccountView> { return this.ctx.deepseekAccount.cancelSignIn(attemptId) }
+  /**
+   * Commit a session a shell captured outside the Host, in its own sign-in window.
+   * @param session - provider-defined session payload; providers that finish in a browser callback reject it.
+   * @returns state after the session is committed.
+   */
+  @Remote
+  acceptExternalSession(session: ExternalSessionInput): Promise<AccountView> {
+    return this.ctx.deepseekAccount.acceptExternalSession(session)
+  }
   /**
    * Inspect the latest logged request providers of running tasks, including tools and retries.
    * @returns whether running work has a latest request context on the account route.

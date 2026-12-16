@@ -87,6 +87,11 @@ const OVERRIDES: Record<string, { license?: string; repo?: string }> = {
   '@modelcontextprotocol/server-filesystem': { license: 'MIT / Apache-2.0', repo: 'https://github.com/modelcontextprotocol/servers' },
   // No repository field in the published manifest.
   'node-addon-require-builtin': { repo: 'https://www.npmjs.com/package/node-addon-require-builtin' },
+  // Installed as a git dependency by this distribution's web bundle; the
+  // manifest carries no `repository` field, and there is no registry entry to
+  // fall back to.
+  'superpowers-dsh': { repo: 'https://github.com/LayneChai/superpowers-dsh' },
+  'dsh-weknora-panel': { repo: 'https://github.com/eChior/dsh-weknora-panel' },
   // No `license` field in the published manifest; the tarball's LICENSE.txt is the MIT text.
 }
 

@@ -44,6 +44,20 @@ ManifestDPIAware true
   !insertmacro setInstallModePerUser
   StrCpy $hasPerMachineInstallation 0
   StrCpy $hasPerUserInstallation 1
+  ; Install under D:\DeepSeek Harness by default; a machine without a D:
+  ; drive falls back to the per-user Programs folder. The folder name is not
+  ; load-bearing: an update reuses whatever InstallLocation the previous
+  ; version registered (read just below), and the app finds its own runtime
+  ; from the asar path it runs from.
+  StrCpy $INSTDIR "D:\DeepSeek Harness"
+  IfFileExists "D:\*.*" +2 0
+  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\DeepSeek Harness"
+  ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" "InstallLocation"
+  ${If} $0 != ""
+    ${If} ${FileExists} "$0\*.*"
+      StrCpy $INSTDIR $0
+    ${EndIf}
+  ${EndIf}
   StrCpy $InstallerPath $INSTDIR
   StrCpy $InstallerTheme "auto"
   ${GetParameters} $0
@@ -165,33 +179,69 @@ ManifestDPIAware true
 !macroend
 
 !macro customCheckAppRunning
-  !ifdef BUILD_UNINSTALLER
-    InitPluginsDir
-    File "/oname=$PLUGINSDIR\window-frame.dll" "${INSTALLER_BUILD_DIR}\window-frame.dll"
-  !endif
-  System::Call '$PLUGINSDIR\window-frame.dll::InstallerFindProcess(w "$INSTDIR\${APP_EXECUTABLE_FILENAME}") i.R0 ?c'
-  ${If} $R0 == 0
-    ${If} ${isUpdated}
-      StrCpy $R1 0
-      ${DoWhile} $R0 == 0
-        Sleep 250
-        System::Call '$PLUGINSDIR\window-frame.dll::InstallerFindProcess(w "$INSTDIR\${APP_EXECUTABLE_FILENAME}") i.R0 ?c'
-        IntOp $R1 $R1 + 1
-        ${If} $R1 >= 40
-          ${ExitDo}
-        ${EndIf}
-      ${Loop}
+  ; The uninstaller compiles this macro a second time with BUILD_UNINSTALLER
+  ; defined, but the installer needs the probe as well: without the DLL every
+  ; System::Call fails and the gate has no way to tell "running" from "cannot
+  ; ask", which is how a finished app kept blocking its own upgrade.
+  InitPluginsDir
+  ; Extracted once per run: the macro is inserted more than once, and a second
+  ; File over an already loaded DLL fails with "cannot open the file to write".
+  ; /nonfatal keeps a locked copy from aborting the run as well; the gate below
+  ; treats an absent DLL as "not running" and lets the install go on.
+  ${IfNot} ${FileExists} "$PLUGINSDIR\window-frame.dll"
+    File /nonfatal "/oname=$PLUGINSDIR\window-frame.dll" "${INSTALLER_BUILD_DIR}\window-frame.dll"
+  ${EndIf}
+  ; Only a directory that already holds our binary can have our process running.
+  ; Without this guard a leftover instance stops a first install with "is
+  ; running": a running process keeps reporting the image path it started from,
+  ; even after the file itself was moved out of the way.
+  StrCpy $R0 1
+  ${If} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+    System::Call 'kernel32::LoadLibraryW(w "$PLUGINSDIR\window-frame.dll") i.R9 ?c'
+    ${If} $R9 != 0
+      System::Call 'kernel32::FreeLibrary(i $R9)'
+      System::Call '$PLUGINSDIR\window-frame.dll::InstallerFindProcess(w "$INSTDIR\${APP_EXECUTABLE_FILENAME}") i.R0 ?c'
     ${EndIf}
     ${If} $R0 == 0
-      MessageBox MB_OK|MB_ICONINFORMATION "$(INSTALLER_RUNNING)" /SD IDOK
+      ${If} ${isUpdated}
+        StrCpy $R1 0
+        ${DoWhile} $R0 == 0
+          Sleep 250
+          System::Call '$PLUGINSDIR\window-frame.dll::InstallerFindProcess(w "$INSTDIR\${APP_EXECUTABLE_FILENAME}") i.R0 ?c'
+          IntOp $R1 $R1 + 1
+          ${If} $R1 >= 40
+            ${ExitDo}
+          ${EndIf}
+        ${Loop}
+      ${EndIf}
+      ${If} $R0 == 0
+        ; Anything still holding the install directory is ended here. The guard
+        ; cannot tell a window the user closed from one it closed to the tray,
+        ; and the uninstaller runs this macro too, so the wait below is what
+        ; keeps a restart from being the only way forward.
+        nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "${APP_EXECUTABLE_FILENAME}"'
+        Pop $R1
+        StrCpy $R1 0
+        ${DoWhile} $R0 == 0
+          Sleep 1000
+          System::Call '$PLUGINSDIR\window-frame.dll::InstallerFindProcess(w "$INSTDIR\${APP_EXECUTABLE_FILENAME}") i.R0 ?c'
+          IntOp $R1 $R1 + 1
+          ${If} $R1 >= 10
+            ${ExitDo}
+          ${EndIf}
+        ${Loop}
+      ${EndIf}
+      ${If} $R0 == 0
+        MessageBox MB_OK|MB_ICONINFORMATION "$(INSTALLER_RUNNING)" /SD IDOK
+        SetErrorLevel 2
+        Quit
+      ${EndIf}
+    ${EndIf}
+    ${If} $R0 < 0
+      MessageBox MB_OK|MB_ICONEXCLAMATION "$(INSTALLER_UI_ERROR)" /SD IDOK
       SetErrorLevel 2
       Quit
     ${EndIf}
-  ${EndIf}
-  ${If} $R0 < 0
-    MessageBox MB_OK|MB_ICONEXCLAMATION "$(INSTALLER_UI_ERROR)" /SD IDOK
-    SetErrorLevel 2
-    Quit
   ${EndIf}
 !macroend
 

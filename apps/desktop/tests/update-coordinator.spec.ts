@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AppUpdater } from 'electron-updater'
+import type { DesktopUpdaterAdapter } from '../src/update-coordinator.ts'
 import { DESKTOP_HOST_PROTOCOL_VERSION } from '../src/host-protocol.ts'
 import { parseDesktopRelease } from '../src/release.ts'
 import type { DesktopUpdateState } from '../src/ipc.ts'
@@ -12,7 +12,15 @@ vi.mock('electron-updater', () => ({
   default: { autoUpdater: { autoDownload: true, autoInstallOnAppQuit: true } },
 }))
 
-const { DesktopUpdateCoordinator } = await import('../src/update-coordinator.ts')
+const { DesktopUpdateCoordinator, updateChannel } = await import('../src/update-coordinator.ts')
+
+describe('updateChannel', () => {
+  it('reads the 6.x feed on Windows 7 and the regular one elsewhere', () => {
+    expect(updateChannel('6.1.7601', 'win32')).toBe('win7-nightly')
+    expect(updateChannel('10.0.22621', 'win32')).toBe('nightly')
+    expect(updateChannel('6.1.7601', 'linux')).toBe('nightly')
+  })
+})
 
 describe('desktop release metadata', () => {
   it('accepts one exact release identity for Electron and dsh', () => {
@@ -49,9 +57,9 @@ afterEach(() => { for (const item of coordinators.splice(0)) item.dispose() })
 
 function fixture() {
   const events = new EventEmitter()
-  const checkForUpdates = vi.fn(async () => ({
+  const checkForUpdates = vi.fn<DesktopUpdaterAdapter['checkForUpdates']>(async () => ({
     isUpdateAvailable: true,
-    updateInfo: { version: '1.1.0-rc.2' },
+    updateInfo: { version: '1.1.0-rc.2', releaseNotes: null },
   }))
   const downloadUpdate = vi.fn(async () => {
     events.emit('download-progress', { percent: 58 })
@@ -60,19 +68,41 @@ function fixture() {
     return ['verified-package']
   })
   const quitAndInstall = vi.fn()
+  const setFeedURL = vi.fn()
   const beforeRestart = vi.fn(async () => true)
   const downloadResult = vi.fn()
+  const releaseFeed = vi.fn(async () => 'https://releases.invalid/nightly')
   const states: DesktopUpdateState[] = []
-  const updater = Object.assign(events, { checkForUpdates, downloadUpdate, quitAndInstall }) as unknown as AppUpdater
+  const updater: DesktopUpdaterAdapter = Object.assign(events, {
+    checkForUpdates, downloadUpdate, quitAndInstall, setFeedURL,
+    autoDownload: false, autoInstallOnAppQuit: false, channel: null, allowPrerelease: true, allowDowngrade: false,
+  })
   const coordinator = new DesktopUpdateCoordinator(
     (state) => { states.push(state); return state },
-    beforeRestart, updater, () => true, () => '1.1.0-alpha.1', downloadResult,
+    beforeRestart, updater, () => true, () => '1.1.0-alpha.1', downloadResult, releaseFeed,
   )
   coordinators.push(coordinator)
-  return { coordinator, updater, events, states, checkForUpdates, downloadUpdate, quitAndInstall, beforeRestart, downloadResult }
+  return {
+    coordinator, updater, events, states, checkForUpdates, downloadUpdate,
+    quitAndInstall, beforeRestart, downloadResult, setFeedURL, releaseFeed,
+  }
 }
 
 describe('desktop update coordinator', () => {
+  it('points the updater at this distribution release feed before every check', async () => {
+    const f = fixture()
+    await f.coordinator.check()
+    expect(f.setFeedURL).toHaveBeenCalledWith({
+      provider: 'generic', url: 'https://releases.invalid/nightly', channel: 'nightly',
+    })
+  })
+
+  it('reports a check failure when the release feed cannot be resolved', async () => {
+    const f = fixture()
+    f.releaseFeed.mockRejectedValueOnce(new Error('release lookup failed'))
+    expect(await f.coordinator.check()).toMatchObject({ phase: 'error', failedOperation: 'check' })
+    expect(f.checkForUpdates).not.toHaveBeenCalled()
+  })
   it('keeps safe preparation diagnostics separate and clears them on an explicit retry', async () => {
     const f = fixture()
     await f.coordinator.check()
@@ -117,7 +147,7 @@ describe('desktop update coordinator', () => {
 
   it('consumes late updater errors until an in-flight check settles after disposal', async () => {
     const f = fixture()
-    const checked = Promise.withResolvers<{ isUpdateAvailable: boolean; updateInfo: { version: string } }>()
+    const checked = Promise.withResolvers<Awaited<ReturnType<DesktopUpdaterAdapter['checkForUpdates']>>>()
     f.checkForUpdates.mockImplementation(() => checked.promise)
     const pending = f.coordinator.check()
     await Promise.resolve()
@@ -140,7 +170,7 @@ describe('desktop update coordinator', () => {
     expect(f.coordinator.state).toEqual({ phase: 'ready', version: '1.1.0-rc.2' })
     await f.coordinator.install('1.1.0-rc.2')
     expect(f.beforeRestart).toHaveBeenCalledOnce()
-    expect(f.quitAndInstall).toHaveBeenCalledWith(true, true)
+    expect(f.quitAndInstall).toHaveBeenCalledWith(false, true)
     expect(f.states.map(state => state.phase)).toEqual([
       'available', 'downloading', 'downloading', 'verifying', 'ready', 'installing',
     ])
@@ -152,7 +182,7 @@ describe('desktop update coordinator', () => {
 
   it('joins checks and downloads without retargeting a prepared release', async () => {
     const f = fixture()
-    const checked = Promise.withResolvers<{ isUpdateAvailable: boolean; updateInfo: { version: string } }>()
+    const checked = Promise.withResolvers<Awaited<ReturnType<DesktopUpdaterAdapter['checkForUpdates']>>>()
     f.checkForUpdates.mockImplementation(() => checked.promise)
     const checking = f.coordinator.check()
     const manual = f.coordinator.check(true)
@@ -167,8 +197,19 @@ describe('desktop update coordinator', () => {
     await expect(f.coordinator.install('1.2.0')).rejects.toThrow(/not ready/u)
   })
 
-  it('keeps automatic failures silent and exposes a manual caller joining the same check', async () => {
+  it('carries the feed release notes from check through download readiness', async () => {
     const f = fixture()
+    f.checkForUpdates.mockResolvedValue({
+      isUpdateAvailable: true,
+      updateInfo: { version: '1.1.0-rc.2', releaseNotes: '新增更新日志展示。' },
+    })
+    await f.coordinator.check()
+    expect(f.coordinator.state).toMatchObject({ phase: 'available', version: '1.1.0-rc.2', releaseNotes: '新增更新日志展示。' })
+    await f.coordinator.download('1.1.0-rc.2')
+    expect(f.coordinator.state).toEqual({ phase: 'ready', version: '1.1.0-rc.2', releaseNotes: '新增更新日志展示。' })
+  })
+
+  it('keeps automatic failures silent and exposes a manual caller joining the same check', async () => {    const f = fixture()
     f.checkForUpdates.mockRejectedValue(new Error('offline'))
     expect(await f.coordinator.check()).toMatchObject({ phase: 'error', failedOperation: 'check' })
     expect(f.states).toEqual([])
@@ -213,7 +254,7 @@ describe('desktop update coordinator', () => {
 
   it('does not publish late check completion after disposal', async () => {
     const f = fixture()
-    const checked = Promise.withResolvers<{ isUpdateAvailable: boolean; updateInfo: { version: string } }>()
+    const checked = Promise.withResolvers<Awaited<ReturnType<DesktopUpdaterAdapter['checkForUpdates']>>>()
     f.checkForUpdates.mockImplementation(() => checked.promise)
     const pending = f.coordinator.check()
     f.coordinator.dispose()

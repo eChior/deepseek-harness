@@ -1,0 +1,25 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/security/veil/ocr/README.md
+/dsh-ocr-the-optional-local-image-reader:
+  en: f0912c50038115b0
+  zh: 5bd199e2d40e7bc7
+/dsh-ocr-the-optional-local-image-reader/the-contract:
+  en: c07c8f86f063f4b8
+  zh: b1a8835f71d82e0f
+/dsh-ocr-the-optional-local-image-reader/the-contract/serving-several-images:
+  en: 808e031f51945e20
+  zh: e9b39c4de687dcdb
+/dsh-ocr-the-optional-local-image-reader/building-it:
+  en: efa2d86eca69823a
+  zh: 972a17ef03355fec
+/dsh-ocr-the-optional-local-image-reader/which-device-it-runs-on:
+  en: a8e6d72c0dcbc50f
+  zh: d22e82808528a246
+/dsh-ocr-the-optional-local-image-reader/publishing-it:
+  en: 39c0ac542f1548a7
+  zh: de1e2952fc8a18be
+/dsh-ocr-the-optional-local-image-reader/why-paddleocr-and-not-the-platform-engine:
+  en: c4b456ee694cc765
+  zh: 1e5d2ad5780f65c1

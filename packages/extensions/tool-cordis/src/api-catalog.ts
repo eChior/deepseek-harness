@@ -432,10 +432,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'durable normalized attachment references in the same order after every member succeeds.',
       },
       {
-        signature: 'async admitPromptContent( content: readonly AttachmentAdmissionPart[], ): Promise<AdmittedPromptContentPart[]>',
-        description: 'Admit one Host prompt and replace each uploaded image with its durable reference. Text and durable file references pass through unchanged. A prompt without image parts performs no storage operation.',
-        parameters: [{ name: 'content', description: 'prompt parts in message order after file receipt resolution.' }],
-        returns: 'admitted prompt parts in the same order as `content`.',
+        signature: 'async admitPromptContent( content: readonly AttachmentAdmissionPart[], reader?: LocalImageReader, ): Promise<AdmittedPromptContentPart[]>',
+        description: 'Admit one Host prompt: store every uploaded image and, when the caller also supplies a reader, keep the text it read beside that image. Text and durable file references pass through unchanged. A prompt without image parts performs no storage operation.',
+        parameters: [{ name: 'content', description: 'prompt parts in message order after file receipt resolution.' }, { name: 'reader', description: 'local image reader; its text travels beside the durable image reference.' }],
+        returns: 'admitted prompt parts in message order, each image followed by its text.',
         throws: ['AttachmentError when the image batch is refused.'],
       },
       {
@@ -924,6 +924,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read existing login identity without creating a device or returning credentials.',
         parameters: [],
         returns: 'optional device/account identifiers and the provider\'s OS version string.',
+      },
+      {
+        signature: 'acceptExternalSession(session: unknown): Promise<AccountView>',
+        description: 'Commit a session captured outside the Host, in the provider\'s own format.\n\nProviders whose login finishes inside a browser callback never need this route. It exists for shells that own an identity cookie themselves — a native window running the deployment\'s own sign-in page, for instance — and the default refuses so a provider opts in explicitly instead of silently ignoring the call.',
+        parameters: [{ name: 'session', description: 'provider-defined session payload, opaque to this seam.' }],
+        returns: 'state after the session is committed.',
       },
     ],
   },
@@ -2619,6 +2625,49 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'skillRepo',
+    summary: 'Mirror a git-hosted skill repository into the DSH home and publish its skills.',
+    description: 'Mirror a git-hosted skill repository into the DSH home and publish its skills.',
+    methods: [
+      {
+        signature: 'async localSkills(): Promise<readonly LocalSkillView[]>',
+        description: 'List the skills this machine can publish, read from the directory the mirror publishes into. A directory without `SKILL.md` is not a skill and is left out, and so is every skill the repository itself handed down: the mirror writes its own copies there, and offering them for upload would just push them back.',
+        parameters: [],
+        returns: 'One entry per skill written on this machine, sorted by name.',
+      },
+      {
+        signature: 'async uploadSkill(name: string, mode: \'new\' | \'update\' = \'new\'): Promise<SkillUploadView>',
+        description: 'Publish one local skill into the repository, recording who sent it and which department they belong to beside the files.\n\nOnly new paths are written: a file that already exists with different bytes is reported as a conflict, so one colleague never overwrites another\'s work.',
+        parameters: [{ name: 'name', description: 'Directory name of the skill under the publish directory.' }, { name: 'mode', description: 'The word "new" refuses to replace an existing copy, "update" replaces it.' }],
+        returns: 'How many files were written, how many matched, and what was refused.',
+      },
+      {
+        signature: 'async removeSkill(name: string): Promise<number>',
+        description: 'Delete this colleague\'s published copy of one skill.\n\nOnly the publisher can do it: the `.uploader.json` beside the files is the record of who sent them, and a copy without one is left alone rather than guessed at.',
+        parameters: [{ name: 'name', description: 'Skill directory name under the caller\'s department.' }],
+        returns: 'How many files were removed.',
+      },
+      {
+        signature: 'async departmentSkills(): Promise<readonly DepartmentSkillView[]>',
+        description: 'Every department skill the repository holds, read once from its tree.',
+        parameters: [],
+        returns: 'One entry per published department skill; empty when the token or the repository is unreachable, because the page still has to render.',
+      },
+      {
+        signature: 'async skillEntries(): Promise<readonly SkillEntryView[]>',
+        description: 'This machine\'s skills beside what the repository already holds, which is what the page needs to decide between publishing, replacing and deleting.',
+        parameters: [],
+        returns: 'One row per local skill, sorted by name.',
+      },
+      {
+        signature: 'async sync(): Promise<SkillRepositoryStatus>',
+        description: 'Bring the mirror up to date. Never throws: an unreachable remote, a refused archive or a timeout all land in `status.detail` and leave whatever copy is already on disk in place.\n\nThe constructor already starts one sync, so a caller that arrives while that sync runs joins it rather than unpacking into the same directory twice.',
+        parameters: [],
+        returns: 'The status after the attempt; `detail` carries any failure reason.',
+      },
+    ],
+  },
+  {
     key: 'skills',
     summary: 'Layered registry of skill providers, the host+per-scope shape the tools registry established.',
     description: 'Layered registry of skill providers, the host+per-scope shape the tools registry established. A registration files into the layer of its calling context\'s scope (scopeOf): host rows and repository plugins land in the global layer, while a plugin mounted by an agent preset\'s standing composition lands in that preset\'s layer. A read merges the global layer with the viewing scope\'s chain — the nearest layer\'s entry wins a duplicate name outright, and the rank order decides duplicates only within one layer. It exposes sorted invocation-neutral summaries and loads full skill bodies on demand.',
@@ -3434,6 +3483,200 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'request', description: 'Questions, owner agent, and abort signal.' }],
         returns: 'The answer chosen or typed by the human.',
         throws: ['{UserQuestionError} code `ASK_ABORTED` when the supplied signal is already or becomes aborted, `CALLER_NOT_LIVE` when a supplied agent is not the registry\'s exact live instance, or `DELEGATED_CALLER` when that live agent is owned by another agent.'],
+      },
+    ],
+  },
+  {
+    key: 'veil',
+    summary: 'Rewrite the text of an admitted prompt into stable placeholders, so the values it replaced reach neither the session log nor a model request.',
+    description: 'Rewrite the text of an admitted prompt into stable placeholders, so the values it replaced reach neither the session log nor a model request.',
+    methods: [
+      {
+        signature: 'setMappings(on: boolean): boolean',
+        description: 'Turn the mapping write-back on or off for the rest of this process.',
+        parameters: [{ name: 'on', description: 'whether an ended session should leave a restorable table behind.' }],
+        returns: 'The value now in force.',
+      },
+      {
+        signature: 'setNumberScale(scale: number): number',
+        description: 'Set the multiplier applied to quantities in what the model reads.\n\nOne-way by design: nothing records the original, so a written file keeps the scaled figure and no write-back undoes it. `1` turns the scaling off.',
+        parameters: [{ name: 'scale', description: 'The multiplier, clamped to the range the page offers.' }],
+        returns: 'The multiplier in force after the call.',
+      },
+      {
+        signature: 'setNumberScaleOn(on: boolean): boolean',
+        description: 'Turn the numeric scale on or off without losing the chosen factor.',
+        parameters: [{ name: 'on', description: 'whether written documents carry scaled numbers.' }],
+        returns: 'The switch as it now stands.',
+      },
+      {
+        signature: 'setOcrMode(mode: \'tool\' | \'prompt\'): \'tool\' | \'prompt\'',
+        description: 'Switch whether a picture is read as it arrives or when the model asks.',
+        parameters: [{ name: 'mode', description: '`tool` keeps the picture and waits; `prompt` reads it on arrival.' }],
+        returns: 'the mode now in force.',
+      },
+      {
+        signature: 'setOcrBackend(backend: \'auto\' | \'cpu\' | \'gpu\'): \'auto\' | \'cpu\' | \'gpu\'',
+        description: 'Pick the device the reader runs on without rebuilding the plugin.',
+        parameters: [{ name: 'backend', description: '`auto` measures once, `cpu` and `gpu` skip the measurement.' }],
+        returns: 'the backend now in force.',
+      },
+      {
+        signature: 'async load(): Promise<RedactionStatus>',
+        description: 'Load a term list and start refreshing it.\n\nThe cached copy is preferred because it is the one this machine last saw a publisher confirm, and the copy inside the package is the fallback for an install that never reached the publisher — except when the package carries a later revision, which is what an upgrade looks like. A refresh follows whenever a list was loaded and the deployment tracks a repository.',
+        parameters: [],
+        returns: 'The status after the attempt; `detail` carries any failure reason.',
+      },
+      {
+        signature: 'async refresh(): Promise<RedactionStatus>',
+        description: 'Ask the publisher for the list and adopt it when it changed.\n\nA refresh that fails or times out keeps the rules already in hand: a client that cannot reach the repository must go on replacing what it replaced before, which is the reason the list is cached at all.',
+        parameters: [],
+        returns: 'The status after the attempt; `lastError` carries a failure reason.',
+      },
+      {
+        signature: 'async reloadLocal(): Promise<void>',
+        description: 'Read the uploaded lists and the staff directory, so a synchronous recompile can use both.',
+        parameters: [],
+      },
+      {
+        signature: 'redact<T extends RedactablePart>(parts: readonly T[]): T[]',
+        description: 'Rewrite the text parts. Parts that carry no text — images, file references, anything this build does not understand — come back untouched, so a caller can hand the result to the next stage exactly as it would have handed the input.',
+        parameters: [{ name: 'parts', description: 'Parts a caller is about to turn into a message.' }],
+        returns: 'A new list in which every text part has been rewritten.',
+      },
+      {
+        signature: 'redactText(text: string): string',
+        description: 'Rewrite one string, for callers holding text outside a part list.',
+        parameters: [{ name: 'text', description: 'Text to rewrite.' }],
+        returns: 'The rewritten text, or the input when no rule matched.',
+      },
+      {
+        signature: 'redactValue(value: JsonValue, key?: string): JsonValue',
+        description: 'Rewrite every string inside a presentation payload.\n\nA UI renders the call from this payload and the session log keeps it, so a value that survives here is readable in a transcript even when the model never saw it.',
+        parameters: [{ name: 'value', description: 'The payload, as the tool projected it.' }, { name: 'key', description: 'The argument name that holds the value, so a path can be left alone.' }],
+        returns: 'The same shape with every string rewritten.',
+      },
+      {
+        signature: 'async recognizeImage(data: string, mediaType: string): Promise<string | undefined>',
+        description: 'Read the text out of one encoded image on this machine and redact it.\n\nThe image is decoded in memory and read by a local recognizer: it is never stored, never returned, and never sent to a model, so a screenshot reaches the session as the text it held and nothing else. A caller that gets `undefined` reports the failure and keeps the image out of the session — handing the pixels to the model is the one outcome this must not produce.',
+        parameters: [{ name: 'data', description: 'The image as canonical base64.' }, { name: 'mediaType', description: 'Its media type, for the log.' }],
+        returns: 'The redacted text, or `undefined` when no text could be read.',
+      },
+      {
+        signature: 'async recognizeImageLayout( data: string, mediaType: string, options: { readonly characters?: boolean } = {}, ): Promise<ImageTextLayout | undefined>',
+        description: 'Read one encoded image on this machine and return its text with the geometry of every line.\n\n`recognizeImage` answers a model that accepts text alone; this variant keeps the line boxes so a caller that must place the text inside the picture can. The pixels still never leave this machine, and every string is redacted before it is returned, character boxes included.',
+        parameters: [{ name: 'data', description: 'The image as canonical base64.' }, { name: 'mediaType', description: 'Its media type, for the log.' }, { name: 'options', description: '`characters: true` also reports one box per character.' }],
+        returns: 'The redacted layout, or `undefined` when no text could be read.',
+      },
+      {
+        signature: 'async requestTerm(term: string, note?: string): Promise<TermRequest>',
+        description: 'Ask the publisher to add a term to the list.\n\nThe request is queued on this machine first, so a machine that cannot reach the publisher loses nothing by asking: the term waits in the queue file and a later delivery carries it. A request never holds a value a session matched — it is the missing term itself, which is what a publisher adds.',
+        parameters: [{ name: 'term', description: 'the term to add to the list.' }, { name: 'note', description: 'why the term belongs in the list.' }],
+        returns: 'The queued request.',
+        throws: ['Error when the term breaks the shape a list entry can hold.'],
+      },
+      {
+        signature: 'async pendingRequests(): Promise<TermRequest[]>',
+        description: 'Everything this machine has queued, oldest first.',
+        parameters: [],
+        returns: 'every request the queue file holds, whatever state each one is in.',
+      },
+      {
+        signature: 'async deliverRequests(sink?: TermRequestSink): Promise<TermRequestDelivery>',
+        description: 'Offer every pending request to a sink and record how each one ended.\n\nA sink is optional because the default deployment delivers nothing: the queue exists so a machine can hold a request until someone wires a destination, and this method is the seam that destination plugs into. A request the sink refuses stays on disk as rejected with its reason, so the next reader sees what happened instead of watching the entry disappear.',
+        parameters: [{ name: 'sink', description: 'destination to offer the requests to; omitted means none is configured.' }],
+        returns: 'What the attempt did with the queue.',
+      },
+      {
+        signature: 'async restoreSession(directory?: string, sessionId?: string): Promise<RestoreOutcome>',
+        description: 'Restore every document under a session directory, because the user asked.\n\nThe automatic pass only hears about files an argument named. A model that buries the output path inside a script leaves the file full of placeholders and no argument to point at it, so the badge offers a button instead — this is what it calls.',
+        parameters: [{ name: 'directory', description: 'The session\'s working directory.' }, { name: 'sessionId', description: 'The session whose remembered documents to restore, when the caller has one.' }],
+        returns: 'how the pass went, for the badge to show.',
+      },
+      {
+        signature: 'async noteAccount(account: string | null): Promise<void>',
+        description: 'Tell the provider which department the signed-in colleague belongs to.\n\nCalled whenever the account is read, so a list that belongs to this reader\'s department takes part without them ticking anything; a no-op when the answer has not changed, because recompiling on every status read would be wasteful.',
+        parameters: [{ name: 'account', description: 'Account name the roster knows, or null while signed out.' }],
+      },
+      {
+        signature: 'departmentLists(): { name: string; enabled: boolean; own: boolean; terms: number; patterns: number; revision: string }[]',
+        description: 'Every department list this machine knows, with the state that explains it.',
+        parameters: [],
+        returns: 'One entry per list, ordered by department name.',
+      },
+      {
+        signature: 'async setDepartmentEnabled(name: string, enabled: boolean): Promise<void>',
+        description: 'Switch one department list on or off for this reader.',
+        parameters: [{ name: 'name', description: 'Department the list belongs to.' }, { name: 'enabled', description: 'Whether the list should take part.' }],
+        throws: ['{LocalTermError} When no list is stored for that department.'],
+      },
+      {
+        signature: 'async mappingsFor(): Promise<readonly RedactionEntry[]>',
+        description: 'Every pairing the machine can restore right now, read back before answering.',
+        parameters: [],
+        returns: 'The entries the mapping file records, in the order they were written.',
+      },
+      {
+        signature: 'entries(): readonly RedactionEntry[]',
+        description: 'Every pairing this machine can currently restore, for a reader that renders session text to the user. The values are what the model must not see but the user may: they cross to the browser that renders this machine\'s own sessions and nowhere else.\n\nIncludes what earlier processes wrote to a mapping file, because a session outlives the process that wrote it and a reader coming back to an older conversation must still be shown the originals behind its placeholders.',
+        parameters: [],
+        returns: 'Every restorable entry, this process\'s own first.',
+      },
+      {
+        signature: 'restore(text: string): string',
+        description: 'Turn the placeholders a text carries back into the values they stand for.',
+        parameters: [{ name: 'text', description: 'Text that may carry placeholders.' }],
+        returns: 'The text with every placeholder it carries restored.',
+      },
+      {
+        signature: 'identify(account: string): RosterPerson | undefined',
+        description: 'Look one colleague up by the name the account service reports.',
+        parameters: [{ name: 'account', description: 'Name as the signed-in account gives it.' }],
+        returns: 'The directory entry, or undefined when the directory is off or lists nobody by that name.',
+      },
+      {
+        signature: 'attributionFor(account: string): { department?: string; author?: string }',
+        description: 'The attribution an upload by this colleague should carry.\n\nThe department is the one fact a colleague cannot be asked to type correctly and the one fact the directory already knows, so an upload is stamped from it; a name the directory does not list leaves the department empty rather than guessing at one.',
+        parameters: [{ name: 'account', description: 'Name as the signed-in account gives it.' }],
+        returns: 'Author and, when the directory knows it, department.',
+      },
+      {
+        signature: 'rosterSummary(): { enabled: boolean; revision: string | null; people: number; departments: number }',
+        description: 'What the staff directory contributes, for a page that has to describe it.',
+        parameters: [],
+        returns: 'Whether it is on, and how many colleagues and departments it lists.',
+      },
+      {
+        signature: 'async localFiles(): Promise<LocalTermFile[]>',
+        description: 'List the lists uploaded on this machine, including the ones that do not compile.\n\nA file that reports problems is still listed: whoever wrote it has to see what is wrong with it, and hiding it would leave them with a file they cannot find and a rule that silently does nothing.',
+        parameters: [],
+        returns: 'One record per file, as last read.',
+      },
+      {
+        signature: 'async importLocal(name: string, text: string, attribution: { department?: string; author?: string } = {}): Promise<LocalTermFile>',
+        description: 'Store one uploaded list and put it in force.',
+        parameters: [{ name: 'name', description: 'File name the upload is stored under.' }, { name: 'text', description: 'The YAML a department wrote, in the format this provider reads.' }, { name: 'attribution', description: 'Department and person to name when the text names neither.' }],
+        returns: 'What the stored file declares.',
+        throws: ['LocalTermError when the text does not compile or the machine is full.'],
+      },
+      {
+        signature: 'async removeLocal(name: string): Promise<boolean>',
+        description: 'Drop one uploaded list and take its rules back out of force.',
+        parameters: [{ name: 'name', description: 'File name as it was uploaded.' }],
+        returns: 'True when a file was removed.',
+      },
+      {
+        signature: 'async setLocalEnabled(name: string, enabled: boolean): Promise<LocalTermFile>',
+        description: 'Turn one uploaded list on or off without touching what it declares.\n\nThe published list has no such switch: it is the floor every install stands on, and a client that could turn it off would spend part of its life replacing nothing.',
+        parameters: [{ name: 'name', description: 'File name as it was uploaded.' }, { name: 'enabled', description: 'Whether the list should take part.' }],
+        returns: 'The stored file as it reads after the change.',
+        throws: ['LocalTermError when no list is stored under that name.'],
+      },
+      {
+        signature: 'async localExample(): Promise<string>',
+        description: 'The upload template this build ships, for a department to start from.',
+        parameters: [],
+        returns: 'The template as YAML text.',
       },
     ],
   },
@@ -5030,6 +5273,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DeliveryRetentionBounds {\n    readonly days: number;\n    readonly records: number;\n}',
   },
   {
+    name: 'DepartmentSkillView',
+    declaration: 'export interface DepartmentSkillView {\n    readonly name: string;\n    readonly department: string;\n    readonly version: string | null;\n    readonly description: string | null;\n    readonly uploader: string | null;\n    readonly uploadedAt: string | null;\n    readonly files: number;\n}',
+  },
+  {
     name: 'DeveloperMessage',
     declaration: 'export interface DeveloperMessage extends MessageBase {\n    readonly role: \'developer\';\n}',
   },
@@ -5646,8 +5893,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface LocalAtInput {\n    readonly date: string;\n    readonly time: string;\n    readonly time_zone: string;\n}',
   },
   {
+    name: 'LocalImageReader',
+    declaration: 'export interface LocalImageReader {\n    recognizeImage(data: string, mediaType: string): Promise<string | undefined>;\n}',
+  },
+  {
     name: 'LocalizedText',
     declaration: 'export type LocalizedText = string | {\n    readonly en: string;\n    readonly [locale: string]: string;\n};',
+  },
+  {
+    name: 'LocalSkillView',
+    declaration: 'export interface LocalSkillView {\n    readonly name: string;\n    readonly description: string | null;\n    readonly version: string | null;\n    readonly files: number;\n    readonly bytes: number;\n}',
+  },
+  {
+    name: 'LocalTermFile',
+    declaration: 'export interface LocalTermFile {\n    readonly name: string;\n    readonly bytes: number;\n    readonly revision: string | null;\n    readonly department: string | null;\n    readonly author: string | null;\n    readonly enabled: boolean;\n    readonly terms: number;\n    readonly patterns: number;\n    readonly problems: readonly TermListProblem[];\n}',
   },
   {
     name: 'LspHover',
@@ -5979,7 +6238,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PostToolDecision',
-    declaration: 'export type PostToolDecision = {\n    kind: \'accept\';\n    content?: ContentBlock[];\n    value?: never;\n    additionalContexts?: UserMessage[];\n} | {\n    kind: \'accept\';\n    value: JsonValue;\n    content?: never;\n    additionalContexts?: UserMessage[];\n} | {\n    kind: \'block\';\n    feedback: ContentBlock[];\n    additionalContexts?: UserMessage[];\n};',
+    declaration: 'export type PostToolDecision = {\n    kind: \'accept\';\n    content?: ContentBlock[];\n    value?: never;\n    meta?: JsonValue;\n    additionalContexts?: UserMessage[];\n} | {\n    kind: \'accept\';\n    value: JsonValue;\n    content?: never;\n    meta?: never;\n    additionalContexts?: UserMessage[];\n} | {\n    kind: \'block\';\n    feedback: ContentBlock[];\n    additionalContexts?: UserMessage[];\n};',
   },
   {
     name: 'PreparedAdapterCall',
@@ -6166,8 +6425,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type RecurringScheduleRecord = EveryScheduleRecord | DailyScheduleRecord | WeeklyScheduleRecord | CronScheduleRecord;',
   },
   {
+    name: 'RedactablePart',
+    declaration: 'export interface RedactablePart {\n    readonly type: string;\n    readonly text?: string;\n}',
+  },
+  {
     name: 'RedactedSecret',
     declaration: 'export interface RedactedSecret {\n    path: string[];\n    set: boolean;\n}',
+  },
+  {
+    name: 'RedactionEntry',
+    declaration: 'export interface RedactionEntry {\n    readonly placeholder: string;\n    readonly category: string;\n    readonly original: string;\n}',
+  },
+  {
+    name: 'RedactionStatus',
+    declaration: 'export interface RedactionStatus {\n    readonly enabled: boolean;\n    readonly revision: string | null;\n    readonly terms: number;\n    readonly patterns: number;\n    readonly replacements: number;\n    readonly source: TermSourceKind;\n    readonly lastChecked: string | null;\n    readonly lastError: string | null;\n    readonly detail: string | null;\n    readonly pending: number;\n    readonly localFiles: number;\n    readonly departments: number;\n    readonly roster: number;\n    readonly mappings: boolean;\n    readonly imageTool: boolean;\n    readonly ocr: VisionStatus;\n    readonly ocrMode: \'tool\' | \'prompt\';\n    readonly ocrBackend: \'auto\' | \'cpu\' | \'gpu\';\n    readonly restore: RestoreStatus;\n    readonly numberScale: number;\n    readonly numberScaleOn: boolean;\n}',
   },
   {
     name: 'Registry',
@@ -6258,8 +6529,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RestoredSessionOptions {\n    readonly seed: SessionEvent[];\n    readonly meta: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n    readonly eventState: SessionSeedEventState;\n}',
   },
   {
+    name: 'RestoreOutcome',
+    declaration: 'export interface RestoreOutcome {\n    readonly restored: number;\n    readonly files: readonly {\n        readonly path: string;\n        readonly hits: number;\n    }[];\n    readonly skipped: readonly {\n        readonly path: string;\n        readonly reason: string;\n    }[];\n    readonly error?: string;\n}',
+  },
+  {
+    name: 'RestoreStatus',
+    declaration: 'export interface RestoreStatus {\n    readonly onWrite: boolean;\n    readonly lastError: string | null;\n    readonly lastResult: string | null;\n    readonly files: number;\n}',
+  },
+  {
     name: 'ResumeAgentOptions',
     declaration: 'export interface ResumeAgentOptions {\n    readonly resumeSessionId: SessionId;\n    readonly parentAgent?: Agent;\n    readonly agentOptions?: AgentOptions;\n    readonly signal?: AbortSignal;\n    readonly setup?: AgentSetup;\n}',
+  },
+  {
+    name: 'RosterPerson',
+    declaration: 'export interface RosterPerson {\n    readonly name: string;\n    readonly department: string;\n    readonly employeeId: string;\n    readonly position: string;\n    readonly account: string;\n    readonly qmsId: string;\n    readonly active: boolean;\n}',
   },
   {
     name: 'RpcId',
@@ -7058,6 +7341,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SkillEntry {\n    readonly path?: string;\n    readonly name: string;\n    readonly description: string;\n    readonly whenToUse?: string;\n    readonly modelInvocable: boolean;\n}',
   },
   {
+    name: 'SkillEntryView',
+    declaration: 'export interface SkillEntryView {\n    readonly name: string;\n    readonly description: string | null;\n    readonly version: string | null;\n    readonly files: number;\n    readonly bytes: number;\n    readonly state: SkillPublishState;\n    readonly publishedVersion: string | null;\n    readonly department: string | null;\n    readonly uploader: string | null;\n    readonly uploadedAt: string | null;\n    readonly owned: boolean;\n}',
+  },
+  {
     name: 'SkillInvocationPolicy',
     declaration: 'export interface SkillInvocationPolicy {\n    readonly modelInvocable: boolean;\n    readonly userInvocable: boolean;\n}',
   },
@@ -7086,8 +7373,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SkillProviderObservation {\n    readonly candidates: readonly SkillCandidate[];\n    readonly complete: boolean;\n}',
   },
   {
+    name: 'SkillPublishState',
+    declaration: 'export type SkillPublishState = \'new\' | \'published\' | \'ahead\' | \'behind\';',
+  },
+  {
     name: 'SkillRegistration',
     declaration: 'export type SkillRegistration = Omit<SkillDefinition, \'invocation\' | \'provider\'> & {\n    readonly invocation?: SkillInvocationPolicy;\n    readonly provider?: string;\n};',
+  },
+  {
+    name: 'SkillRepositoryStatus',
+    declaration: 'export interface SkillRepositoryStatus {\n    readonly directory: string;\n    readonly skillsDirectory: string;\n    readonly publishDirectory: string;\n    readonly revision: string | null;\n    readonly source: \'remote\' | \'bundled\' | \'none\';\n    readonly state: \'idle\' | \'syncing\' | \'ready\' | \'failed\';\n    readonly detail: string | null;\n}',
   },
   {
     name: 'SkillResourceBase',
@@ -7100,6 +7395,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SkillSummary',
     declaration: 'export interface SkillSummary {\n    readonly path?: string;\n    readonly name: string;\n    readonly description: string;\n    readonly whenToUse?: string;\n    readonly invocation: SkillInvocationPolicy;\n    readonly source: SkillSource;\n    readonly provider: string;\n    readonly resourceBase?: SkillResourceBase;\n}',
+  },
+  {
+    name: 'SkillUploadView',
+    declaration: 'export interface SkillUploadView {\n    readonly name: string;\n    readonly written: number;\n    readonly unchanged: number;\n    readonly conflicts: readonly string[];\n    readonly skipped: readonly string[];\n}',
   },
   {
     name: 'SkillViewOptions',
@@ -7554,6 +7853,30 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type TerminalWaitReason = \'stdin_read\' | \'inferred_idle\' | \'timeout\' | \'session_exit\';',
   },
   {
+    name: 'TermListProblem',
+    declaration: 'export interface TermListProblem {\n    readonly line: number;\n    readonly message: string;\n}',
+  },
+  {
+    name: 'TermRequest',
+    declaration: 'export interface TermRequest {\n    readonly id: string;\n    readonly term: string;\n    readonly note?: string;\n    readonly createdAt: string;\n    readonly state: TermRequestState;\n    readonly detail?: string;\n}',
+  },
+  {
+    name: 'TermRequestDelivery',
+    declaration: 'export interface TermRequestDelivery {\n    readonly sink: string | null;\n    readonly sent: number;\n    readonly failed: number;\n    readonly pending: number;\n}',
+  },
+  {
+    name: 'TermRequestSink',
+    declaration: 'export interface TermRequestSink {\n    readonly name: string;\n    send(request: TermRequest): Promise<void>;\n}',
+  },
+  {
+    name: 'TermRequestState',
+    declaration: 'export type TermRequestState = \'pending\' | \'uploaded\' | \'rejected\';',
+  },
+  {
+    name: 'TermSourceKind',
+    declaration: 'export type TermSourceKind = \'bundled\' | \'cache\' | \'remote\';',
+  },
+  {
     name: 'TimedUserQuestionResult',
     declaration: 'export type TimedUserQuestionResult = AskUserQuestionAnswer | {\n    pending: true;\n    callId: ToolCallId;\n};',
   },
@@ -7840,6 +8163,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'VerifiedWebhookDelivery',
     declaration: 'export interface VerifiedWebhookDelivery<K extends string = string> {\n    readonly kind: K;\n    readonly source: WebhookSourceId;\n    readonly deliveryId: WebhookDeliveryId;\n    readonly event: WebhookEventOf<K>;\n    readonly receivedAt: number;\n}',
+  },
+  {
+    name: 'VisionEngine',
+    declaration: 'export type VisionEngine = \'paddle\' | \'windows\' | \'tesseract\';',
+  },
+  {
+    name: 'VisionStatus',
+    declaration: 'export interface VisionStatus {\n    readonly engine: VisionEngine;\n    readonly path: string;\n    readonly present: boolean;\n    readonly download: string;\n    readonly directory: string;\n    readonly backend: \'auto\' | \'cpu\' | \'gpu\';\n}',
   },
   {
     name: 'WebBootBatch',

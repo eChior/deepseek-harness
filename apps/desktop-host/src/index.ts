@@ -1,5 +1,9 @@
 /** Launch the Desktop profile through the Web application and report its URL to Electron. */
 
+// First import on purpose: modules capture `fs.opendir` when they evaluate, so the guard has to
+// replace it before any of them load.
+import './opendir-guard.ts'
+import { appendFileSync, mkdirSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { inspect } from 'node:util'
 import { loadLayeredEnv, loadProfileDirectory, reportSkippedBundles } from '@deepseek-ai/dsh-app-boot'
@@ -18,16 +22,35 @@ import { installOfficeEngineResolution } from './office-engine.ts'
 async function main(): Promise<void> {
   const runtimeDir = process.argv[2] as string
   const projectDir = process.argv[3] as string
+  // The Host has crashed with an access violation on Windows 7 without writing a single byte to
+  // stderr, which leaves nothing to diagnose. These marks are synchronous so the last one always
+  // survives, and every one of them swallows its own failure: tracing must never break the boot.
+  let traceDirectory: string | undefined
+  const trace = (step: string): void => {
+    try {
+      // The log directory does not exist on a first run; without creating it every mark would
+      // fail with ENOENT and be swallowed, leaving the crash as opaque as before.
+      if (traceDirectory === undefined) {
+        traceDirectory = join(resolveDshHome(), 'logs')
+        mkdirSync(traceDirectory, { recursive: true })
+      }
+      appendFileSync(join(traceDirectory, 'host-boot.log'), `${new Date().toISOString()} ${step}\n`)
+    } catch { /* a boot that cannot write a trace still has to boot */ }
+  }
+  trace('main:start')
   installOfficeEngineResolution(runtimeDir)
+  trace('main:office-engine')
   const installAnchor = join(runtimeDir, 'node_modules', '@deepseek-ai', 'dsh', 'package.json')
   const profile = loadProfileDirectory('dsh', projectDir, installAnchor)
+  trace('main:profile-loaded')
   reportSkippedBundles('dsh', profile)
+  trace('main:bundles-reported')
   const application = runProfile({
     environment: loadLayeredEnv('dsh'),
     profile: 'desktop',
     resolvedProfile: { profile, installAnchor },
     patchFiles: [],
-    args: ['--no-open', '--port', '19387'],
+    args: ['--no-open', '--port', process.env.DSH_DESKTOP_WEB_PORT ?? '19387'],
     ...(process.argv[5] === undefined ? {} : {
       packageManager: {
         command: process.execPath,
@@ -40,6 +63,7 @@ async function main(): Promise<void> {
       },
     }),
   })
+  trace('main:profile-running')
   let stopping: Promise<void> | undefined
   const control: {
     updateTasks?: ReturnType<typeof installDesktopUpdateTaskControl>

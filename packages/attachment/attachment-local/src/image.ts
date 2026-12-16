@@ -99,6 +99,24 @@ export async function probeImage(data: Uint8Array): Promise<DetectedImage> {
   }
 }
 
+/**
+ * Whether a failure means Sharp's native module cannot load on this machine.
+ *
+ * A Windows 7 installation hits this on every call: the published `@img/sharp-win32-x64`
+ * binary links a Win32 export that system does not have, so `dlopen` fails with
+ * `ERR_DLOPEN_FAILED` before any image is touched. Callers treat it as "no decoder available"
+ * rather than as a bad image.
+ *
+ * @param error - whatever the loader threw.
+ * @returns true when the module itself is unavailable.
+ */
+export function sharpUnavailable(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  return error.message.includes('Could not load the "sharp" module')
+    || error.message.includes('ERR_DLOPEN_FAILED')
+    || error.message.includes("Cannot find module 'sharp'")
+}
+
 /** Admission limits applied to a decoded raster's intrinsic dimensions. */
 export interface DecodedImageLimits {
   /** Decoded-pixel (width times height) admission limit. */
