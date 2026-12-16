@@ -138,6 +138,7 @@ internal static class DesktopWindows
 
     private static ShellCatalog ReadAppsFolder(RequestContext context)
     {
+        if (Win32.IsWindows7) return StartMenuCatalog.Read(context);
         try
         {
             context.Check();
@@ -315,6 +316,8 @@ internal static class DesktopWindows
             {
                 appId = ReadProcessAumid(process, context);
                 if (string.IsNullOrEmpty(appId)) executablePath = ReadExecutablePath(process, context);
+                // Windows 7 catalog IDs are canonical paths; the process image path keeps the case it was started with.
+                if (Win32.IsWindows7 && executablePath is not null) executablePath = StartMenuCatalog.Canonical(executablePath);
                 appId ??= executablePath;
             }
             if (appId is null) return null;
