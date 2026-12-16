@@ -203,6 +203,9 @@ function reasoningInfo(
   }
 }
 
+/** The client token the gateway records so usage can be split by client build. */
+const CLIENT_NAME = 'yibangong'
+
 /**
  * Merge deployment headers while removing case-insensitive attribution collisions.
  * @param headers - headers the provider profile declares.
@@ -222,7 +225,12 @@ function requestHeaders(
   }
   // `x-dsh-user` is how the gateway counts usage per person; the department
   // arrives on its own as the credential the request is billed to.
-  return user === undefined || user === '' ? merged : { ...merged, 'x-dsh-user': encodeURIComponent(user) }
+  // `x-dsh-client` names the client build so the gateway can split usage by client.
+  return {
+    ...merged,
+    'x-dsh-client': CLIENT_NAME,
+    ...user === undefined || user === '' ? {} : { 'x-dsh-user': encodeURIComponent(user) },
+  }
 }
 
 /**

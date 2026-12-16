@@ -138,6 +138,7 @@ describe('PiAiAdapter provider routing', () => {
     for await (const chunk of prepared.stream({ ...prepared.config, messages: [] })) void chunk
     // A header value is ASCII, so the name travels percent-encoded.
     expect(server.headers[0]?.['x-dsh-user']).toBe('%E6%AF%9B%E5%AD%90%E8%89%BA')
+    expect(server.headers[0]?.['x-dsh-client']).toBe('yibangong')
   })
 
   it('sends no user header while nobody is signed in', async () => {
@@ -148,6 +149,7 @@ describe('PiAiAdapter provider routing', () => {
     const prepared = await ctx.llm.prepareCall({ provider: 'deepseek', model: 'deepseek-flash' })
     for await (const chunk of prepared.stream({ ...prepared.config, messages: [] })) void chunk
     expect(server.headers[0]?.['x-dsh-user']).toBeUndefined()
+    expect(server.headers[0]?.['x-dsh-client']).toBe('yibangong')
     expect(server.headers[0]?.['user-agent']).toBe(userAgent())
   })
 
