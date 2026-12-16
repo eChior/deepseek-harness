@@ -44,8 +44,63 @@ internal static class Win32
     internal const uint MK_CONTROL = 0x0008;
     internal const uint MK_MBUTTON = 0x0010;
 
-    [DllImport("combase.dll")] internal static extern int RoInitialize(uint initialization);
-    [DllImport("combase.dll")] internal static extern void RoUninitialize();
+    // Windows 7 lacks combase.dll, WinRT, per-window DPI and package identities. The wrappers below keep the callers
+    // unchanged there: the CLR already joined the dispatcher thread to the MTA (S_FALSE), the system DPI applies to
+    // every window, and no process has a package identity (APPMODEL_ERROR_NO_APPLICATION).
+    internal static readonly bool IsWindows7 = !OperatingSystem.IsWindowsVersionAtLeast(6, 2);
+    private static readonly Lazy<uint> SystemDpi = new(() =>
+    {
+        var screen = GetDC(0);
+        try { return (uint)GetDeviceCaps(screen, 88); }
+        finally { ReleaseDC(0, screen); }
+    });
+
+    internal static int RoInitialize(uint initialization) => IsWindows7 ? 1 : RoInitializeCore(initialization);
+    internal static void RoUninitialize() { if (!IsWindows7) RoUninitializeCore(); }
+    internal static uint GetDpiForWindow(nint window) => IsWindows7 ? SystemDpi.Value : GetDpiForWindowCore(window);
+    internal static nint SetThreadDpiAwarenessContext(nint context) => IsWindows7 ? 0 : SetThreadDpiAwarenessContextCore(context);
+    internal static int GetApplicationUserModelId(nint process, ref uint length, StringBuilder? value)
+        => IsWindows7 ? 15703 : GetApplicationUserModelIdCore(process, ref length, value);
+
+    // With Aero on, Windows 7 draws the windows of a DPI-unaware process at 96 dpi and DWM enlarges them (DPI
+    // virtualization). The screen, the pointer, UI Automation and the extended frame bounds use physical pixels, but
+    // user32 keeps such a window, its children and their hit testing in the unscaled coordinates of its process, also
+    // for a DPI-aware caller, so a physical point has to be converted first. A window that is not virtualized keeps
+    // the point as it is. The later-Windows path stays as written for per-monitor-aware threads.
+    internal static nint WindowFromPoint(Point point) => IsWindows7 ? WindowFromPhysicalPoint(point) : WindowFromPointCore(point);
+    internal static bool ScreenToClient(nint window, ref Point point)
+    {
+        if (IsWindows7) PhysicalToLogicalPoint(GetAncestor(window, GA_ROOT), ref point);
+        return ScreenToClientCore(window, ref point);
+    }
+
+    // moveBy counts physical pixels from the middle of the client area, so on Windows 7 these two describe that area as
+    // the screen shows it. The conversion refuses points outside the window; the corners of a client area are inside.
+    internal static bool GetClientRect(nint window, out Rect rectangle)
+    {
+        if (!GetClientRectCore(window, out rectangle)) return false;
+        if (!IsWindows7 || rectangle.Width <= 0 || rectangle.Height <= 0) return true;
+        Point first = default, last = new() { X = rectangle.Right - 1, Y = rectangle.Bottom - 1 };
+        if (!PhysicalClientPoint(window, ref first) || !PhysicalClientPoint(window, ref last)) return false;
+        rectangle = new() { Right = last.X - first.X + 1, Bottom = last.Y - first.Y + 1 };
+        return true;
+    }
+    internal static bool ClientToScreen(nint window, ref Point point)
+    {
+        if (!IsWindows7) return ClientToScreenCore(window, ref point);
+        Point origin = default;
+        if (!PhysicalClientPoint(window, ref origin)) return false;
+        point = new() { X = origin.X + point.X, Y = origin.Y + point.Y };
+        return true;
+    }
+    private static bool PhysicalClientPoint(nint window, ref Point point)
+        => ClientToScreenCore(window, ref point) && LogicalToPhysicalPoint(window, ref point);
+
+    [DllImport("combase.dll", EntryPoint = "RoInitialize")] private static extern int RoInitializeCore(uint initialization);
+    [DllImport("combase.dll", EntryPoint = "RoUninitialize")] private static extern void RoUninitializeCore();
+    [DllImport("user32.dll")] internal static extern nint GetDC(nint window);
+    [DllImport("user32.dll")] internal static extern int ReleaseDC(nint window, nint dc);
+    [DllImport("gdi32.dll")] internal static extern int GetDeviceCaps(nint dc, int index);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] internal static extern nint GetWindowLongPtr(nint window, int index);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool GetCursorPos(out Point point);
     internal delegate bool WindowVisitor(nint window, nint parameter);
@@ -110,15 +165,20 @@ internal static class Win32
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool GetWindowRect(nint window, out Rect rectangle);
     [DllImport("dwmapi.dll")] internal static extern int DwmGetWindowAttribute(nint window, int attribute, out Rect rectangle, int size);
     [DllImport("dwmapi.dll")] internal static extern int DwmGetWindowAttribute(nint window, int attribute, out int value, int size);
-    [DllImport("user32.dll")] internal static extern uint GetDpiForWindow(nint window);
-    [DllImport("user32.dll")] internal static extern nint SetThreadDpiAwarenessContext(nint context);
+    [DllImport("user32.dll", EntryPoint = "GetDpiForWindow")] private static extern uint GetDpiForWindowCore(nint window);
+    [DllImport("user32.dll", EntryPoint = "SetThreadDpiAwarenessContext")] private static extern nint SetThreadDpiAwarenessContextCore(nint context);
     [DllImport("user32.dll")] internal static extern nint MonitorFromWindow(nint window, uint flags);
-    [DllImport("shcore.dll")] internal static extern int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);
+    [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);
 
     // The display DPI of the window's monitor regardless of the window's DPI awareness, or 0 when unavailable.
-    internal static uint MonitorDpi(nint window) =>
-        GetDpiForMonitor(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, out var dpi, out _) == 0
+    // Windows 7 has one DPI for all monitors and no GetDpiForMonitor. Equal to GetDpiForWindow there, it leaves a point
+    // from ScreenToClient, which is in the window's own units already, as it is.
+    internal static uint MonitorDpi(nint window)
+    {
+        if (IsWindows7) return SystemDpi.Value;
+        return GetDpiForMonitor(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, out var dpi, out _) == 0
             ? dpi : 0;
+    }
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool SetForegroundWindow(nint window);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool ShowWindowAsync(nint window, int command);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
@@ -133,11 +193,14 @@ internal static class Win32
     [DllImport("user32.dll")] internal static extern nint GetKeyboardLayout(uint thread);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern short VkKeyScanEx(char character, nint layout);
     [DllImport("user32.dll")] internal static extern int GetSystemMetrics(int index);
-    [DllImport("user32.dll")] internal static extern nint WindowFromPoint(Point point);
+    [DllImport("user32.dll", EntryPoint = "WindowFromPoint")] private static extern nint WindowFromPointCore(Point point);
+    [DllImport("user32.dll")] private static extern nint WindowFromPhysicalPoint(Point point);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool PhysicalToLogicalPoint(nint window, ref Point point);
     [DllImport("user32.dll")] internal static extern nint ChildWindowFromPointEx(nint parent, Point point, uint flags);
-    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool GetClientRect(nint window, out Rect rectangle);
-    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool ClientToScreen(nint window, ref Point point);
-    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool ScreenToClient(nint window, ref Point point);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool LogicalToPhysicalPoint(nint window, ref Point point);
+    [DllImport("user32.dll", EntryPoint = "GetClientRect")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetClientRectCore(nint window, out Rect rectangle);
+    [DllImport("user32.dll", EntryPoint = "ClientToScreen")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ClientToScreenCore(nint window, ref Point point);
+    [DllImport("user32.dll", EntryPoint = "ScreenToClient")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ScreenToClientCore(nint window, ref Point point);
 
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool IsChild(nint parent, nint window);
     [DllImport("user32.dll")] internal static extern uint GetDoubleClickTime();
@@ -170,8 +233,8 @@ internal static class Win32
     [DllImport("shell32.dll", PreserveSig = true)]
     internal static extern int SHGetPropertyStoreForWindow(nint window, ref Guid id,
         [MarshalAs(UnmanagedType.Interface)] out IPropertyStore? store);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    internal static extern int GetApplicationUserModelId(nint process, ref uint length, StringBuilder? value);
+    [DllImport("kernel32.dll", EntryPoint = "GetApplicationUserModelId", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int GetApplicationUserModelIdCore(nint process, ref uint length, StringBuilder? value);
     [DllImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool QueryFullProcessImageName(nint process, uint flags, StringBuilder name, ref uint length);

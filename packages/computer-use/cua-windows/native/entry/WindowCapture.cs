@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using DeepSeek.Cua.Protocol;
 using global::Windows.Graphics.Capture;
@@ -13,9 +14,18 @@ namespace DeepSeek.Cua.Windows;
 
 internal sealed class WindowCapture
 {
-    internal static bool IsSupported => GraphicsCaptureSession.IsSupported();
+    // Windows 7 has no WinRT: methods that name WinRT types must not even be compiled there, so they stay behind
+    // NoInlining calls.
+    internal static bool IsSupported => Win32.IsWindows7 || IsGraphicsCaptureSupported();
 
-    internal async Task<object> Capture(AppState app, WindowState window, RequestContext context)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool IsGraphicsCaptureSupported() => GraphicsCaptureSession.IsSupported();
+
+    internal Task<object> Capture(AppState app, WindowState window, RequestContext context)
+        => Win32.IsWindows7 ? LegacyWindowCapture.Capture(app, window, context) : CaptureGraphics(app, window, context);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private async Task<object> CaptureGraphics(AppState app, WindowState window, RequestContext context)
     {
         var geometry = window.Geometry(app, context);
         using var bitmap = await CaptureBitmap(window.Handle, context);

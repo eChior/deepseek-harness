@@ -11,6 +11,7 @@ import { NativeError, type NativeChannel, type NativeClientConfig } from '@deeps
 import { z } from 'zod'
 import type { Config } from './index.ts'
 import { connectWindowsPipe, type WindowsConnection, type WindowsTransport } from './native-transport.ts'
+import { windows7, windows7HelperHint } from './windows7.ts'
 
 const Ready = z.object({
   type: z.literal('ready'), protocol: z.literal(1), runtimeKey: z.string().min(1), instanceId: z.string().min(1),
@@ -153,8 +154,9 @@ class WindowsHelper {
       handle.stdout.on('error', (error: Error) => { this.error ??= error; this.startup.abort(error) })
       const exit = handle.done.then((outcome) => {
         const diagnostic = handle.collected.stderr?.readFrom(0).text.trim() || 'no diagnostic output'
+        const hint = windows7 ? windows7HelperHint : 'Check Windows application-control policy and helper signing.'
         throw new NativeError('NATIVE_EXITED',
-          `Windows helper exited before readiness (${String(outcome.exitCode)}): ${diagnostic}. Check Windows application-control policy and helper signing.`)
+          `Windows helper exited before readiness (${String(outcome.exitCode)}): ${diagnostic}. ${hint}`)
       })
       let frame: Awaited<ReturnType<typeof firstFrame>>
       try { frame = await Promise.race([firstFrame(handle.stdout, this.startup.signal), exit]) } catch (error) {
