@@ -2,6 +2,11 @@
 import { COMMON_GUIDANCE, PLATFORM_INPUT_NOTES } from '@deepseek-ai/dsh-cua/guidance'
 import { InputGapConfig } from './input-gap.ts'
 import type { Config } from './index.ts'
+import { windows7 } from './windows7.ts'
+
+// Windows 7 has neither Windows Graphics Capture nor AppsFolder. Telling the model keeps it from reading a refused
+// capture as a fault, and names the missing .NET Framework 4.8 when the helper cannot start.
+const windows7Notes = 'Windows 7: the computer-use helper needs .NET Framework 4.8, which Windows 7 does not include. If computer-use calls fail as soon as the helper starts (for example NATIVE_IO or NATIVE_EXITED), .NET Framework 4.8 is most likely missing and Windows may be showing a dialog that offers to install it: tell the user to install .NET Framework 4.8 and stop using computer use until then. findApps searches Start menu shortcuts. getScreenshot fails with WINDOW_OBSCURED when the selected window is covered by another window or not entirely on one display and cannot be captured in the background. This is a capture limit, not a fault of the application. A covered window may be captured with its title bar and frame in the Windows Basic style or as plain grey; coordinates are unaffected. On WINDOW_OBSCURED, read getAccessibilityTree instead; if an image is necessary, explain why, call app.activate() so the whole window is visible, and capture again. If activate fails, capture once more before asking the user to bring the window to the front. Popups of the window itself, such as menus and notification bubbles, do not block a capture.'
 
 /** Windows operation levels, application selectors, and input availability. */
 export const PLATFORM_GUIDANCE = 'Windows: accessibility tree operations are available only at window level. Simulated mouse and keyboard input are available at window level. Supported modifiers: ctrl, alt, shift, win. control is an alias for ctrl.'
@@ -64,6 +69,7 @@ export function windowsGuidance(systemInput: boolean, inputGap: Config['inputGap
     'USER_ACTIVE means the helper exhausted the wait budget and the action was not dispatched. Continue with background work if possible, or wait for the user before retrying.')
   const paragraphs = [catalog.replace(PLATFORM_INPUT_NOTES, `${notes}\n\n`), waiting.join('\n')]
   if (activityEnabled) paragraphs.push('After you read or act on a window, a notice identifies the first subsequent interaction by another agent or external input during its watch interval. Check the window before using an earlier observation.')
+  if (windows7) paragraphs.push(windows7Notes)
   return paragraphs.join('\n\n')
 }
 
