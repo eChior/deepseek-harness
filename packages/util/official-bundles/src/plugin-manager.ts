@@ -34,15 +34,6 @@ export const HIDDEN_BUNDLES: ReadonlySet<string> = new Set([
   '@deepseek-ai/dsh-cua-mcp',
   '@deepseek-ai/dsh-experimental-tool-worktree',
   '@deepseek-ai/dsh-client-ui-exec-host',
-  'dsh-better-sidebar',
-  'dshmarket',
-  'dsh-notify-me',
-  'dsh-rewind-plugin',
-  'dsh-weknora-panel',
-  'superpowers-dsh',
-  'dsh-workspace-explorer',
-  '@michengai/dsh-archive-manager',
-  '@michengai/dsh-skills-manager',
 ])
 
 /** Bundles whose plugin manager cards and details require the Desktop renderer. */

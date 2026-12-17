@@ -58,9 +58,9 @@ describe('Shipped profile templates', () => {
     })
   })
 
-  it('keep every template bundle off the plugin manager page and out of the optional list', () => {
+  it('hide the built-in template bundles while keeping preinstalled third-party bundles visible and out of the optional list', () => {
     for (const name of Object.values(PROFILE_TEMPLATES).flatMap(template => template.bundles)) {
-      expect(HIDDEN_BUNDLES.has(name)).toBe(true)
+      expect(HIDDEN_BUNDLES.has(name)).toBe(name.startsWith('@deepseek-ai/'))
       expect(OPTIONAL_BUNDLES).not.toContain(name)
     }
   })
