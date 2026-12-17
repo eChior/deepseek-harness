@@ -225,6 +225,20 @@ jobs:
           node (Join-Path $tool 'node_modules\@electron\asar\bin\asar.js') extract $archive $asar
           $modules = Join-Path $asar 'dsh\node_modules'
 
+          # The app-cast helper this checkout builds links the workspace's LibreOffice
+          # Kit SDK (0.2.5); the community runtime ships Kit 0.1.5, which the helper
+          # check rejects and which has no Win7 overlay. Swap the Kit packages in the
+          # reference tree for the workspace's so the pins match the runtime and the
+          # Kit half of the overlay is built from those binaries.
+          $kitDirs = node -e "const path=require('path');const{createRequire}=require('module');const kit=path.dirname(createRequire(path.resolve('packages/computer-use/app-cast/package.json')).resolve('@deepseek-ai/libreoffice-kit/package.json'));const win=path.dirname(createRequire(path.join(kit,'package.json')).resolve('@deepseek-ai/libreoffice-kit-win32-x64/package.json'));console.log(kit);console.log(win);"
+          $kitDir, $kitWinDir = $kitDirs
+          $kitRef = Join-Path $modules '@deepseek-ai\libreoffice-kit'
+          $kitWinRef = Join-Path $modules '@deepseek-ai\libreoffice-kit-win32-x64'
+          Remove-Item $kitRef, $kitWinRef -Recurse -Force -ErrorAction SilentlyContinue
+          Copy-Item -Recurse -Force $kitDir $kitRef
+          Copy-Item -Recurse -Force $kitWinDir $kitWinRef
+          Write-Output "LibreOffice Kit reference: $((Get-Content (Join-Path $kitRef 'package.json') -Raw | ConvertFrom-Json).version) / $((Get-Content (Join-Path $kitWinRef 'package.json') -Raw | ConvertFrom-Json).version)"
+
           # The overlay builder rewrites import tables, which needs the reference build's own
           # binaries: its ripgrep targets Windows 7, its pty is winpty instead of ConPTY, and its
           # shim DLLs were compiled from the same C sources we carry. Everything else (sharp's

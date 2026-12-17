@@ -66,7 +66,7 @@ Add-Entry '@vscode/ripgrep-win32-x64/bin/rg.exe' (Stage (Join-Path $Artifacts 'r
 
 # sharp: libvips-42.dll + dshw7.dll
 if (-not (Test-Path (Join-Path $Artifacts 'shim\dshw7.dll'))) {
-  cmd /c "`"$scripts\build-shim.cmd`" dshw7" | Out-Host
+  cmd /c "`"$scripts\build-shim.cmd`" dshw7 `"$scripts\shim\dshw7.def`" `"$Artifacts\shim`"" | Out-Host
   if ($LASTEXITCODE -ne 0) { throw 'dshw7 build failed' }
 }
 $vips = Reference '@img\sharp-win32-x64\lib\libvips-42.dll'
@@ -101,7 +101,7 @@ if (Test-Path (Join-Path $Reference '@deepseek-ai\libreoffice-kit-win32-x64\bin\
     CompareObjectHandles = 'DshCompareObjectHandles'
   } -ForwardTo $kitApiSets -Ordinals $kitOrdinals -Out (Join-Path $Artifacts 'shim\dshlo.def') | Out-Host
   if (-not (Test-Path (Join-Path $Artifacts 'shim\dshlo.dll'))) {
-    cmd /c "`"$scripts\build-shim.cmd`" dshlo `"$Artifacts\shim\dshlo.def`"" | Out-Host
+    cmd /c "`"$scripts\build-shim.cmd`" dshlo `"$Artifacts\shim\dshlo.def`" `"$Artifacts\shim`"" | Out-Host
   }
   if ($LASTEXITCODE -ne 0) { throw 'dshlo build failed' }
   New-Item -ItemType Directory -Force (Join-Path $files 'libreoffice-kit') | Out-Null
@@ -145,7 +145,7 @@ if (Test-Path (Join-Path $Reference 'sherpa-onnx-win-x64\onnxruntime.dll')) {
     PathCchRemoveFileSpec = 'DshPathCchRemoveFileSpec'
   } -Out (Join-Path $Artifacts 'shim\dsho.def') | Out-Host
   if (-not (Test-Path (Join-Path $Artifacts 'shim\dsho.dll'))) {
-    cmd /c "`"$scripts\build-shim.cmd`" dsho `"$Artifacts\shim\dsho.def`"" | Out-Host
+    cmd /c "`"$scripts\build-shim.cmd`" dsho `"$Artifacts\shim\dsho.def`" `"$Artifacts\shim`"" | Out-Host
   }
   if ($LASTEXITCODE -ne 0) { throw 'dsho build failed' }
   New-Item -ItemType Directory -Force (Join-Path $files 'sherpa-onnx') | Out-Null
