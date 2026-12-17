@@ -163,9 +163,11 @@ it('routes both Mac architectures to one machine without authorizing an unlisted
       .toMatchObject({ runnerName: 'mini', runnerLabel: 'dsh-mini' })
   }
   expect(() => selectDesktopPackage('owner/repo', { package_run_id: '42' }, f.routes, f.api)).toThrow(/no configured/u)
-  for (const target of [[], ['mac-x64', 'linux-arm64']]) {
+  for (const target of [[], ['mac-x64', 'linux-riscv']]) {
     expect(() => selectDesktopPackage('owner/repo', { package_run_id: '42' }, { mini: { label: 'dsh-mini', target } }, f.api)).toThrow()
   }
+  expect(selectDesktopPackage('owner/repo', { package_run_id: '42' }, { mini: { label: 'dsh-mini', target: ['mac-x64', 'linux-arm64'] } }, f.api))
+    .toMatchObject({ runnerName: 'mini', runnerLabel: 'dsh-mini' })
 })
 
 it.each([false, true])('keeps original build after archival retry with reused job listed: %s', (includesReused) => {
