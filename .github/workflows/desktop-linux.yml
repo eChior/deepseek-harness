@@ -30,8 +30,10 @@ env:
   # tsdown hands every resolved workspace config to a single Promise.all, so peak memory grew with
   # this fork's package count until it overflowed every heap ceiling we could ask for (4090 MB at
   # the Node default, 8173 MB at 8 GB, 12275 MB at 12 GB). patches/tsdown@0.22.2.patch bounds that
-  # batch instead; the heap ceiling stays as headroom for one batch.
-  DSH_BUILD_CONCURRENCY: '8'
+  # batch instead; the heap ceiling stays as headroom for one batch. The cap must exceed the largest
+  # single-package config group (@deepseek-ai/dsh-cua has 11): a package's configs wait for their
+  # siblings in bundleDone, so a cap of 8 deadlocked and tsdown exited 0 with only 75 bundles built.
+  DSH_BUILD_CONCURRENCY: '16'
   NODE_OPTIONS: '--max-old-space-size=12288'
   PRIMARY_NODE_VERSION: '24'
 
