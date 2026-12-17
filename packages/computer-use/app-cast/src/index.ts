@@ -11,7 +11,8 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { Config } from './config.ts'
 import { DesktopCapture } from './host/desktop-capture.ts'
 import { AppCastError, failureOf } from './host/failure.ts'
-import type { AppCastOverlayData, AppCastId, AppCastOverlay, AppCastState } from './types.ts'
+import { windows7 } from './host/windows7.ts'
+import type { AppCastOverlayData, AppCastId, AppCastOverlay, AppCastPicture, AppCastState } from './types.ts'
 
 export type * from './types.ts'
 export type { Config } from './config.ts'
@@ -82,6 +83,10 @@ interface Capture {
   overlayTarget?: string
   subscribedTarget?: string
   readonly overlays: Map<AppCastOverlaySource, OverlaySlot>
+  /** Latest picture of a capture that streams pictures (Windows 7). */
+  picture?: AppCastPicture
+  /** Wakes the picture streams of this capture. */
+  readonly watchers: Set<() => void>
 }
 interface Viewer {
   readonly sessionId: SessionId
@@ -266,7 +271,7 @@ export default class AppCast extends TypertRemoteService {
       const id = brandString<AppCastId>(randomUUID())
       capture = { id, viewer, appName, windowId, visit: ++viewer.sequence, lifetime: new AbortController(), pending: 0,
         idleUntil: 0, state: { id, active: !!idleDeadline, status: 'starting' }, work: Promise.resolve(),
-        overlays: new Map() }
+        overlays: new Map(), watchers: new Set() }
       viewer.windows.splice(slot, 0, capture)
       this.captures.set(id, capture)
       const owned = capture
@@ -402,6 +407,11 @@ export default class AppCast extends TypertRemoteService {
         if (!signal.aborted && capture.state.window) this.changed(capture, { ...capture.state,
           window: { ...capture.state.window, width, height } })
       },
+      picture: (picture) => {
+        if (signal.aborted) return
+        capture.picture = picture
+        for (const wake of capture.watchers) wake()
+      },
       ended: () => { this.retire(capture) },
     })
   }
@@ -495,6 +505,36 @@ export default class AppCast extends TypertRemoteService {
     return targets
   }
 
+  /** Follow the pictures of a capture whose media are pictures (Windows 7). A viewer that falls behind skips to the
+   * newest picture. An unknown id ends at once.
+   * @param id Opaque capture identifier delivered to a viewer.
+   * @param signal Panel lifetime.
+   * @returns Each new picture until the capture or the signal ends.
+   */
+  @Remote({ mode: 'stream' })
+  async *pictures(id: AppCastId, signal: AbortSignal): AsyncIterable<AppCastPicture> {
+    const capture = this.captures.get(id)
+    if (!capture) return
+    const lifetime = AbortSignal.any([signal, capture.lifetime.signal])
+    let wake: (() => void) | undefined
+    const notify = (): void => { wake?.() }
+    capture.watchers.add(notify)
+    lifetime.addEventListener('abort', notify, { once: true })
+    try {
+      let shown: AppCastPicture | undefined
+      while (!lifetime.aborted) {
+        const picture = capture.picture
+        if (picture !== undefined && picture !== shown) {
+          shown = picture
+          yield picture
+        } else await new Promise<void>((resolve) => { wake = resolve })
+      }
+    } finally {
+      capture.watchers.delete(notify)
+      lifetime.removeEventListener('abort', notify)
+    }
+  }
+
   /** Watch future CUA window accesses in the displayed Session. Each connection owns its capture lifetimes.
    * @param sessionId Session on screen.
    * @param signal Viewer connection or preference lifetime.
@@ -505,7 +545,9 @@ export default class AppCast extends TypertRemoteService {
     await this.output.check()
     const lifetime = AbortSignal.any([signal, this.lifetime.signal])
     const viewer: Viewer = { sessionId, signal: lifetime, windows: [], pending: new Map(),
-      ...this.owner.get('cuaCompanionLauncher') && {
+      // Per-viewer companions serve the macOS window hierarchy. Windows 7 also starts its captures through a companion
+      // launcher, but its windows follow the Windows owner rules, which the shared helper already resolves.
+      ...this.owner.get('cuaCompanionLauncher') && !windows7 && {
         companion: new DesktopCapture(this.owner, this.config, fileURLToPath(new URL('..', import.meta.url))),
       },
       admission: Promise.resolve(), dirty: true, sequence: 0 }

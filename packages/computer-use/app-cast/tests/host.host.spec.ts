@@ -19,10 +19,19 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import AppCast, { type AppCastOverlayData, type AppCastOverlaySource } from '../src/index.ts'
 import { Config } from '../src/config.ts'
 import { DesktopCapture } from '../src/host/desktop-capture.ts'
-import type { AppCastId, AppCastState } from '../src/types.ts'
+import type { AppCastForwardedMedia, AppCastId, AppCastState } from '../src/types.ts'
 
 vi.mock('node:fs', async original => ({ ...await original<typeof import('node:fs')>(), existsSync: vi.fn() }))
-beforeEach(() => { vi.mocked(existsSync).mockReturnValue(true) })
+/** Whether captures created next run as on Windows 7. */
+const platform = vi.hoisted(() => ({ windows7: false }))
+vi.mock('../src/host/windows7.ts', async original => ({
+  ...await original<typeof import('../src/host/windows7.ts')>(),
+  get windows7() { return platform.windows7 },
+}))
+beforeEach(() => {
+  vi.mocked(existsSync).mockReturnValue(true)
+  platform.windows7 = false
+})
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => {
   try { for (const close of cleanup.splice(0).reverse()) await close() }
@@ -1140,7 +1149,7 @@ test.each(['before', 'after'] as const)('a failure %s the operation finishes sta
   f.answer(starting)
   const recovered = await f.state('streaming')
   expect(recovered.active).toBe(false)
-  expect(recovered.media?.rx).not.toBe(shown.media?.rx)
+  expect((recovered.media as AppCastForwardedMedia | undefined)?.rx).not.toBe((shown.media as AppCastForwardedMedia | undefined)?.rx)
   await vi.advanceTimersByTimeAsync(99)
   expect(f.stops().map(cmd => cmd.cast)).toEqual([shown.id])
   await vi.advanceTimersByTimeAsync(1)
@@ -1447,4 +1456,60 @@ test('an unexpected exit reports a failed helper shutdown', async () => {
   f.exits[0]!()
   await f.state('failed')
   expect(f.warn).toHaveBeenCalledWith(failure)
+})
+
+test('on Windows 7 the Computer Use companion streams pictures without a frame-forwarding channel', async () => {
+  platform.windows7 = true
+  const f = fixture()
+  f.frames.capabilities.mockResolvedValue({ supported: false })
+  f.launcher()
+  await f.next()
+  await f.access('42')()
+  const shown = await f.state('streaming')
+  expect(shown.media).toEqual({ pictures: shown.id })
+  expect(f.frames.channel).not.toHaveBeenCalled()
+  expect(f.frames.capabilities).not.toHaveBeenCalled()
+  expect(f.starts()).toEqual([expect.objectContaining({ op: 'start', cast: shown.id, windowId: '42', frameRate: 4 })])
+  expect(f.starts()[0]).not.toHaveProperty('tx')
+  const pictures = f.service.pictures(shown.id, new AbortController().signal)[Symbol.asyncIterator]()
+  // A picture's line is longer than the control messages' limit.
+  const large = 'A'.repeat(100_000)
+  f.send({ event: 'frame', cast: shown.id, width: 720, height: 540, data: large })
+  expect((await pictures.next()).value).toEqual({ jpeg: large, width: 720, height: 540 })
+  // A viewer that falls behind skips to the newest picture; the resize orders the frames before the check.
+  f.send({ event: 'frame', cast: shown.id, width: 720, height: 540, data: 'B' })
+  f.send({ event: 'frame', cast: shown.id, width: 720, height: 540, data: 'C' })
+  f.send({ event: 'frame', cast: 'unknown', width: 720, height: 540, data: 'D' })
+  f.send({ event: 'resized', cast: shown.id, width: 1024, height: 768 })
+  await f.until(states => states[0]?.window?.width === 1024)
+  expect((await pictures.next()).value).toEqual({ jpeg: 'C', width: 720, height: 540 })
+  const waiting = pictures.next()
+  await f.service.dismiss(shown.id)
+  expect(await waiting).toEqual({ done: true, value: undefined })
+  expect(f.stops()).toEqual([expect.objectContaining({ cast: shown.id })])
+})
+
+test('a picture stream of an unknown capture or a closed panel ends', async () => {
+  platform.windows7 = true
+  const f = fixture()
+  f.launcher()
+  await f.next()
+  expect(await f.service.pictures(brandString<AppCastId>('unknown'), new AbortController().signal)[Symbol.asyncIterator]().next())
+    .toEqual({ done: true, value: undefined })
+  await f.access('42')()
+  const shown = await f.state('streaming')
+  const panel = new AbortController()
+  const waiting = f.service.pictures(shown.id, panel.signal)[Symbol.asyncIterator]().next()
+  panel.abort()
+  expect(await waiting).toEqual({ done: true, value: undefined })
+})
+
+test('on Windows 7 without the Computer Use companion a preview reports that capture is unavailable', async () => {
+  platform.windows7 = true
+  const f = fixture()
+  await f.next()
+  await f.access('42')()
+  const [failed] = await f.until(states => states[0]?.status === 'failed')
+  expect(failed?.failure).toEqual({ code: 'capture-unavailable', detail: 'Previews on Windows 7 need the Computer Use provider.' })
+  expect(f.spawned).toEqual([])
 })

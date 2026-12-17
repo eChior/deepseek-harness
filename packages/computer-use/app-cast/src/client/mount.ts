@@ -11,7 +11,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-frame-forwarding/client'
 import type { AppCastOverlayData, AppCastId, AppCastState } from '../types.ts'
-import { frameAttacher, type AttachDisplay } from './display.ts'
+import { frameAttacher, mediaAttacher, pictureAttacher, type AttachDisplay } from './display.ts'
 import { FloatLayer } from './FloatLayer.tsx'
 import { CastFloats, type CastFloatsState } from './floats.ts'
 import type { FloatBounds, FloatRect } from './float-geometry.ts'
@@ -105,7 +105,7 @@ function register(ctx: Context, reconnectDelay: () => number): void {
     retry: (state) => { runtime.retry(state) },
     // Permission state, requests and settings navigation belong to the Computer Use page alone.
     openPermissions: () => { ctx.get('pluginNavigation')?.openItem('ui-cua') },
-    attach: frameAttacher(ctx.frameForwarding, report),
+    attach: mediaAttacher(frameAttacher(ctx.frameForwarding, report), pictureAttacher(ctx.remote.appCast)),
     reducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   }
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
