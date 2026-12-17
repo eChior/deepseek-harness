@@ -145,6 +145,12 @@ async function main(): Promise<void> {
   const preparePrimary = () => packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'prepare:primary-runtime', async () => {
     if (runtimeDist !== undefined && runtimeDist !== '') {
       cpSync(runtimeDist, RUNTIME_ROOT, { recursive: true })
+      // The packaged runtime accepts only the primary-runtime pnpm layout. A legacy
+      // Windows 7 distribution can also carry a top-level pnpm tree; drop it when the
+      // primary runtime is present so the two package managers never ship together.
+      if (existsSync(join(RUNTIME_ROOT, 'primary-runtime', 'runtime.json'))) {
+        rmSync(join(RUNTIME_ROOT, 'pnpm'), { recursive: true, force: true })
+      }
       // The copied tree carries the Win7 third-party skills only; our own office scripts (check_office.py)
       // ship with the skill package, so lay them over the copy.
       const officeRequire = createRequire(import.meta.url)
