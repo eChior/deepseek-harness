@@ -1,5 +1,7 @@
 // Windows 7 window capture. Windows Graphics Capture does not exist there, so a screenshot comes from the first of:
-// 1. the screen, when the whole window lies on one display and no other window covers it;
+// 1. the screen, when the whole window lies on one display and no other window covers it. The only part of the window
+//    that the screen does not show is the sizing border of a maximized window, which gets the frame grey; the screen
+//    is also the one source of what the window draws with OpenGL, such as Photoshop's canvas;
 // 2. the window's DWM redirection surface (Aero only), which holds the window's own pixels while it is covered,
 //    Direct3D content included. DwmGetDxSharedSurface is undocumented; user32 has exported it since Windows Vista;
 // 3. PrintWindow, for windows that draw themselves with GDI. Chromium, WPF and Firefox windows render through
@@ -39,18 +41,8 @@ internal static unsafe class LegacyWindowCapture
         var geometry = window.Geometry(app, context);
         if (Win32.IsIconic(window.Handle)) throw new NativeFailure("WINDOW_MINIMIZED", "Cannot capture a minimized window");
         var bounds = geometry.Pixels;
-        var source = "screen";
-        var pixels = FromScreen(window.Handle, bounds, false, context);
-        // The surface and PrintWindow hold a DPI-virtualized window at its unscaled size (see Win32.ScreenToClient):
-        // they read the window's own area, which DWM enlarges to the bounds on the screen, and are enlarged the same way.
-        var area = LogicalArea(window.Handle, bounds);
-        if (pixels is null) { source = "redirection surface"; pixels = Enlarge(FromRedirectionSurface(window.Handle, area, context), area, bounds); }
-        if (pixels is null) { source = "PrintWindow"; pixels = Enlarge(FromPrintWindow(window.Handle, area, context), area, bounds); }
-        // A popup that the window owns, such as a menu or Chromium's restore-pages bubble, belongs to its interface but
-        // not to its pixels: the surface and PrintWindow leave it out, as Windows Graphics Capture does. Only when neither
-        // can capture the window does the screen supply it with those popups, as the user sees it.
-        if (pixels is null) { source = "screen with the window's own popups"; pixels = FromScreen(window.Handle, bounds, true, context); }
-        if (pixels is null) throw new NativeFailure("WINDOW_OBSCURED", ObscuredMessage);
+        var pixels = Pixels(window.Handle, bounds, context.Check, out var source)
+            ?? throw new NativeFailure("WINDOW_OBSCURED", ObscuredMessage);
         Console.Error.WriteLine($"NATIVE_CAPTURE: Windows 7 capture from the {source}");
 
         var png = Encode(pixels, bounds.Width, bounds.Height);
@@ -72,30 +64,92 @@ internal static unsafe class LegacyWindowCapture
         };
     }
 
-    private static byte[]? FromScreen(nint window, Win32.Rect bounds, bool ownedPopups, RequestContext context)
+    // The BGRA pixels of the window's bounds on the screen from the first source above that vouches for them, or null.
+    // check runs before each read and throws to abandon the capture; reader, when given, reads the redirection surface.
+    internal static byte[]? Pixels(nint window, Win32.Rect bounds, Action check, out string source, SurfaceReader? reader = null)
     {
-        if (!Uncovered(window, bounds, ownedPopups)) return null;
-        context.Check();
-        var pixels = Render(bounds.Width, bounds.Height,
-            (target, screen) => BitBlt(target, 0, 0, bounds.Width, bounds.Height, screen, bounds.Left, bounds.Top, SourceCopy));
-        // A window that moved over the selected one during the copy left its pixels in the result.
-        return pixels is not null && Uncovered(window, bounds, ownedPopups) ? pixels : null;
+        source = "screen";
+        var pixels = FromScreen(window, bounds, false, check);
+        // The surface and PrintWindow hold a DPI-virtualized window at its unscaled size (see Win32.ScreenToClient):
+        // they read the window's own area, which DWM enlarges to the bounds on the screen, and are enlarged the same way.
+        var area = LogicalArea(window, bounds);
+        if (pixels is null)
+        {
+            source = "redirection surface";
+            pixels = Enlarge(WithinWindow(window, area, inner => FromRedirectionSurface(window, inner, check, reader)), area, bounds);
+        }
+        if (pixels is null)
+        {
+            source = "PrintWindow";
+            pixels = Enlarge(WithinWindow(window, area, inner => FromPrintWindow(window, inner, check)), area, bounds);
+        }
+        // A popup that the window owns, such as a menu or Chromium's restore-pages bubble, belongs to its interface but
+        // not to its pixels: the surface and PrintWindow leave it out, as Windows Graphics Capture does. Only when neither
+        // can capture the window does the screen supply it with those popups, as the user sees it.
+        if (pixels is null) { source = "screen with the window's own popups"; pixels = FromScreen(window, bounds, true, check); }
+        return pixels;
     }
 
-    // The window lies on one display and no visible top-level window above it in the z-order intersects it, apart
-    // from popups that the window owns when ownedPopups is set.
+    // DWM's update counter of the window's redirection surface, which stays the same while the window does not redraw;
+    // null without desktop composition.
+    internal static ulong? SurfaceUpdate(nint window)
+        => DwmGetDxSharedSurface(window, out _, out _, out _, out _, out var update) ? update : null;
+
+    // The window's bounds on the screen in pixels, as WindowState.Geometry reads them.
+    internal static bool Bounds(nint window, out Win32.Rect bounds)
+        => ScreenRect(window, out bounds) && bounds.Width > 0 && bounds.Height > 0;
+
+    private static byte[]? FromScreen(nint window, Win32.Rect bounds, bool ownedPopups, Action check)
+    {
+        if (Shown(window, bounds) is not { } shown || !Uncovered(window, shown, ownedPopups)) return null;
+        check();
+        var pixels = Render(shown.Width, shown.Height,
+            (target, screen) => BitBlt(target, 0, 0, shown.Width, shown.Height, screen, shown.Left, shown.Top, SourceCopy));
+        // A window that moved over the selected one during the copy left its pixels in the result.
+        return pixels is not null && Uncovered(window, shown, ownedPopups) ? Pad(pixels, shown, bounds) : null;
+    }
+
+    // The part of the bounds that the screen shows of the window, when it lies on one display: all of them, or for a
+    // maximized window the part inside the work area of its display (see Visible).
+    private static Win32.Rect? Shown(nint window, Win32.Rect bounds)
+    {
+        if (Display(bounds) is not { } info) return null;
+        var shown = Visible(window, bounds, info);
+        var display = info.Monitor;
+        if (shown.Width <= 0 || shown.Height <= 0 || shown.Left < display.Left || shown.Top < display.Top
+            || shown.Right > display.Right || shown.Bottom > display.Bottom)
+            return null;
+        return shown;
+    }
+
+    // Windows 7 places the sizing border of a maximized window outside the work area of its display, where it does not
+    // show: off the display, under the taskbar or over a neighbouring display. The extended frame bounds include it.
+    private static Win32.Rect Visible(nint window, Win32.Rect bounds, MonitorInfo? display = null)
+        => IsZoomed(window) && (display ?? Display(bounds)) is { } info ? Intersect(bounds, info.Work) : bounds;
+
+    // The display that holds most of the rectangle.
+    private static MonitorInfo? Display(Win32.Rect rectangle)
+    {
+        var monitor = MonitorFromRect(ref rectangle, 0);
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        return monitor != 0 && GetMonitorInfo(monitor, ref info) ? info : null;
+    }
+
+    private static Win32.Rect Intersect(Win32.Rect first, Win32.Rect second) => new()
+    {
+        Left = Math.Max(first.Left, second.Left), Top = Math.Max(first.Top, second.Top),
+        Right = Math.Min(first.Right, second.Right), Bottom = Math.Min(first.Bottom, second.Bottom),
+    };
+
+    // No visible top-level window above the window in the z-order intersects the area, apart from popups that the
+    // window owns when ownedPopups is set.
     private static bool Uncovered(nint window, Win32.Rect bounds, bool ownedPopups)
     {
-        var monitor = MonitorFromRect(ref bounds, 0);
-        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        if (monitor == 0 || !GetMonitorInfo(monitor, ref info)) return false;
-        var display = info.Monitor;
-        if (bounds.Left < display.Left || bounds.Top < display.Top || bounds.Right > display.Right || bounds.Bottom > display.Bottom)
-            return false;
         for (var above = GetWindow(window, PreviousWindow); above != 0; above = GetWindow(above, PreviousWindow))
         {
-            if (!Win32.IsWindowVisible(above) || Win32.IsIconic(above) || !ScreenRect(above, out var other)) continue;
+            if (!Win32.IsWindowVisible(above) || Win32.IsIconic(above) || !ScreenRect(above, out var frame)) continue;
             if (ownedPopups && OwnedBy(above, window)) continue;
+            var other = Visible(above, frame);
             if (other.Left < bounds.Right && bounds.Left < other.Right && other.Top < bounds.Bottom && bounds.Top < other.Bottom)
                 return false;
         }
@@ -151,6 +205,29 @@ internal static unsafe class LegacyWindowCapture
         return enlarged;
     }
 
+    // The surface and PrintWindow hold the window rectangle, but the extended frame bounds of some windows reach past
+    // it: those of Photoshop's dialogs are 5 pixels larger on every side. Reads the part inside the window rectangle and
+    // gives the rest the frame grey, as for the Aero frame of Direct3D windows.
+    private static byte[]? WithinWindow(nint window, Win32.Rect area, Func<Win32.Rect, byte[]?> read)
+    {
+        if (!Win32.GetWindowRect(window, out var frame)) return null;
+        var inner = Intersect(area, frame);
+        if (inner.Width <= 0 || inner.Height <= 0) return null;
+        return read(inner) is { } pixels ? Pad(pixels, inner, area) : null;
+    }
+
+    // Places the pixels of the inner rectangle in the outer one, which contains it, and gives the rest the frame grey.
+    private static byte[] Pad(byte[] pixels, Win32.Rect inner, Win32.Rect outer)
+    {
+        if (inner.Left == outer.Left && inner.Top == outer.Top && inner.Right == outer.Right && inner.Bottom == outer.Bottom) return pixels;
+        var padded = new byte[checked(outer.Width * outer.Height * 4)];
+        for (var index = 0; index < padded.Length; index += 4) padded[index] = padded[index + 1] = padded[index + 2] = FrameGrey;
+        for (var row = 0; row < inner.Height; row++)
+            Buffer.BlockCopy(pixels, row * inner.Width * 4, padded,
+                ((inner.Top - outer.Top + row) * outer.Width + inner.Left - outer.Left) * 4, inner.Width * 4);
+        return padded;
+    }
+
     private static bool OwnedBy(nint popup, nint window)
     {
         // Owner chains are short; the bound only guards against a chain that changes while it is walked.
@@ -164,16 +241,16 @@ internal static unsafe class LegacyWindowCapture
     // missing frame is transparent, which becomes a neutral grey that reads as frame rather than content. GDI writes no
     // alpha, so for GDI windows PrintWindow supplies the frame, caption and menu (Basic style) and the surface supplies
     // the client area, including Direct3D child windows that PrintWindow would leave black.
-    private static byte[]? FromRedirectionSurface(nint window, Win32.Rect bounds, RequestContext context)
+    private static byte[]? FromRedirectionSurface(nint window, Win32.Rect bounds, Action check, SurfaceReader? reader)
     {
-        var surface = ReadRedirectionSurface(window, bounds, context);
+        var surface = ReadRedirectionSurface(window, bounds, check, reader);
         if (surface is null) return null;
         if (DrawsThroughDirect3D(window))
         {
             for (var index = 0; index < surface.Length; index += 4)
                 if (surface[index + 3] == 0) surface[index] = surface[index + 1] = surface[index + 2] = FrameGrey;
         }
-        else if (FromPrintWindow(window, bounds, context) is { } printed && ClientArea(window, bounds) is { } client)
+        else if (FromPrintWindow(window, bounds, check) is { } printed && ClientArea(window, bounds) is { } client)
         {
             for (var row = client.Top; row < client.Bottom; row++)
                 Buffer.BlockCopy(surface, (row * bounds.Width + client.Left) * 4, printed, (row * bounds.Width + client.Left) * 4, client.Width * 4);
@@ -195,69 +272,113 @@ internal static unsafe class LegacyWindowCapture
         return area.Width > 0 && area.Height > 0 ? area : null;
     }
 
-    private static byte[]? ReadRedirectionSurface(nint window, Win32.Rect bounds, RequestContext context)
+    private static byte[]? ReadRedirectionSurface(nint window, Win32.Rect bounds, Action check, SurfaceReader? reader)
     {
         if (DwmIsCompositionEnabled(out var composed) != 0 || !composed) return null;
         if (!DwmGetDxSharedSurface(window, out var handle, out _, out _, out _, out _) || handle == 0) return null;
         if (!Win32.GetWindowRect(window, out var frame)) return null;
         int left = bounds.Left - frame.Left, top = bounds.Top - frame.Top;
-        context.Check();
-        nint device = 0, immediate = 0, shared = 0, staging = 0;
-        try
+        if (left < 0 || top < 0) return null;
+        check();
+        if (reader is not null) return reader.Read(handle, bounds, left, top);
+        using var owned = new SurfaceReader();
+        return owned.Read(handle, bounds, left, top);
+    }
+
+    // A Direct3D 11 device that copies redirection surfaces to memory. A screenshot uses one for its single read; a
+    // preview keeps one, with its staging texture, for its capture thread, since creating them costs more than the copy.
+    internal sealed class SurfaceReader : IDisposable
+    {
+        private nint device, immediate, staging;
+        private Texture2DDescription stagingDescription;
+
+        internal byte[]? Read(nint handle, Win32.Rect bounds, int left, int top)
         {
-            if (D3D11CreateDevice(0, HardwareDriver, 0, 0, 0, 0, D3D11SdkVersion, out device, out _, out immediate) < 0) return null;
+            if (device == 0 && D3D11CreateDevice(0, HardwareDriver, 0, 0, 0, 0, D3D11SdkVersion, out device, out _, out immediate) < 0)
+            {
+                Dispose();
+                return null;
+            }
             var deviceTable = *(nint**)device;
             var textureIid = new Guid("6F15AAF2-D208-4E89-9AB4-489535D34F9C");
-            // ID3D11Device::OpenSharedResource (slot 28) fails when DWM composes on another adapter.
-            if (((delegate* unmanaged[Stdcall]<nint, nint, Guid*, nint*, int>)deviceTable[28])(device, handle, &textureIid, &shared) < 0)
-                return null;
-            Texture2DDescription description;
-            // ID3D11Texture2D::GetDesc (slot 10)
-            ((delegate* unmanaged[Stdcall]<nint, Texture2DDescription*, void>)(*(nint**)shared)[10])(shared, &description);
-            var bgra = description.Format is 87 or 88 or 91;
-            if (!bgra && description.Format is not (28 or 29)) return null;
-            if (description.MipLevels != 1 || description.ArraySize != 1 || description.SampleCount != 1 || left < 0 || top < 0
-                || left + bounds.Width > description.Width || top + bounds.Height > description.Height) return null;
-            description.Usage = StagingUsage;
-            description.BindFlags = 0;
-            description.CpuAccessFlags = CpuAccessRead;
-            description.MiscFlags = 0;
-            // ID3D11Device::CreateTexture2D (slot 5)
-            if (((delegate* unmanaged[Stdcall]<nint, Texture2DDescription*, nint, nint*, int>)deviceTable[5])(device, &description, 0, &staging) < 0)
-                return null;
-            var contextTable = *(nint**)immediate;
-            // ID3D11DeviceContext::CopyResource (slot 47)
-            ((delegate* unmanaged[Stdcall]<nint, nint, nint, void>)contextTable[47])(immediate, staging, shared);
-            MappedSubresource mapped;
-            // ID3D11DeviceContext::Map (slot 14) waits for the copy.
-            if (((delegate* unmanaged[Stdcall]<nint, nint, uint, uint, uint, MappedSubresource*, int>)contextTable[14])(immediate, staging, 0, MapRead, 0, &mapped) < 0)
-                return null;
-            var pixels = new byte[checked(bounds.Width * bounds.Height * 4)];
+            nint shared = 0;
             try
             {
-                for (var row = 0; row < bounds.Height; row++)
-                    Marshal.Copy(mapped.Data + (top + row) * (nint)mapped.RowPitch + left * 4, pixels, row * bounds.Width * 4, bounds.Width * 4);
+                // ID3D11Device::OpenSharedResource (slot 28) fails when DWM composes on another adapter.
+                if (((delegate* unmanaged[Stdcall]<nint, nint, Guid*, nint*, int>)deviceTable[28])(device, handle, &textureIid, &shared) < 0)
+                    return null;
+                Texture2DDescription description;
+                // ID3D11Texture2D::GetDesc (slot 10)
+                ((delegate* unmanaged[Stdcall]<nint, Texture2DDescription*, void>)(*(nint**)shared)[10])(shared, &description);
+                var bgra = description.Format is 87 or 88 or 91;
+                if (!bgra && description.Format is not (28 or 29)) return null;
+                if (description.MipLevels != 1 || description.ArraySize != 1 || description.SampleCount != 1
+                    || left + bounds.Width > description.Width || top + bounds.Height > description.Height) return null;
+                description.Usage = StagingUsage;
+                description.BindFlags = 0;
+                description.CpuAccessFlags = CpuAccessRead;
+                description.MiscFlags = 0;
+                if (staging == 0 || !Matches(description))
+                {
+                    if (staging != 0) Marshal.Release(staging);
+                    nint created = 0;
+                    // ID3D11Device::CreateTexture2D (slot 5)
+                    var result = ((delegate* unmanaged[Stdcall]<nint, Texture2DDescription*, nint, nint*, int>)deviceTable[5])(device, &description, 0, &created);
+                    staging = created;
+                    if (result < 0)
+                    {
+                        Dispose();
+                        return null;
+                    }
+                    stagingDescription = description;
+                }
+                var contextTable = *(nint**)immediate;
+                // ID3D11DeviceContext::CopyResource (slot 47)
+                ((delegate* unmanaged[Stdcall]<nint, nint, nint, void>)contextTable[47])(immediate, staging, shared);
+                MappedSubresource mapped;
+                // ID3D11DeviceContext::Map (slot 14) waits for the copy. A removed device fails here and is created anew.
+                if (((delegate* unmanaged[Stdcall]<nint, nint, uint, uint, uint, MappedSubresource*, int>)contextTable[14])(immediate, staging, 0, MapRead, 0, &mapped) < 0)
+                {
+                    Dispose();
+                    return null;
+                }
+                var pixels = new byte[checked(bounds.Width * bounds.Height * 4)];
+                try
+                {
+                    for (var row = 0; row < bounds.Height; row++)
+                        Marshal.Copy(mapped.Data + (top + row) * (nint)mapped.RowPitch + left * 4, pixels, row * bounds.Width * 4, bounds.Width * 4);
+                }
+                // ID3D11DeviceContext::Unmap (slot 15)
+                finally { ((delegate* unmanaged[Stdcall]<nint, nint, uint, void>)contextTable[15])(immediate, staging, 0); }
+                if (!bgra)
+                    for (var index = 0; index < pixels.Length; index += 4) (pixels[index], pixels[index + 2]) = (pixels[index + 2], pixels[index]);
+                return pixels;
             }
-            // ID3D11DeviceContext::Unmap (slot 15)
-            finally { ((delegate* unmanaged[Stdcall]<nint, nint, uint, void>)contextTable[15])(immediate, staging, 0); }
-            if (!bgra)
-                for (var index = 0; index < pixels.Length; index += 4) (pixels[index], pixels[index + 2]) = (pixels[index + 2], pixels[index]);
-            return pixels;
+            finally
+            {
+                if (shared != 0) Marshal.Release(shared);
+            }
         }
-        finally
+
+        private bool Matches(Texture2DDescription description)
+            => description.Width == stagingDescription.Width && description.Height == stagingDescription.Height
+                && description.Format == stagingDescription.Format && description.SampleQuality == stagingDescription.SampleQuality;
+
+        public void Dispose()
         {
-            foreach (var pointer in new[] { staging, shared, immediate, device })
+            foreach (var pointer in new[] { staging, immediate, device })
                 if (pointer != 0) Marshal.Release(pointer);
+            staging = immediate = device = 0;
         }
     }
 
-    private static byte[]? FromPrintWindow(nint window, Win32.Rect bounds, RequestContext context)
+    private static byte[]? FromPrintWindow(nint window, Win32.Rect bounds, Action check)
     {
         if (DrawsThroughDirect3D(window) || !Win32.GetWindowRect(window, out var frame) || frame.Width <= 0 || frame.Height <= 0)
             return null;
         int left = bounds.Left - frame.Left, top = bounds.Top - frame.Top;
         if (left < 0 || top < 0 || left + bounds.Width > frame.Width || top + bounds.Height > frame.Height) return null;
-        context.Check();
+        check();
         var printed = Render(frame.Width, frame.Height, (target, _) => PrintWindow(window, target, 0));
         if (printed is null) return null;
         var pixels = new byte[checked(bounds.Width * bounds.Height * 4)];
@@ -326,7 +447,7 @@ internal static unsafe class LegacyWindowCapture
         return stream.ToArray();
     }
 
-    private static Bitmap ToBitmap(byte[] pixels, int width, int height)
+    internal static Bitmap ToBitmap(byte[] pixels, int width, int height)
     {
         // 32bppRgb ignores alpha, which the redirection surface leaves at zero outside the client area.
         var bitmap = new Bitmap(width, height, PixelFormat.Format32bppRgb);
@@ -386,6 +507,7 @@ internal static unsafe class LegacyWindowCapture
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ClientToScreen(nint window, ref Win32.Point point);
     [DllImport("user32.dll", EntryPoint = "GetClassNameW", CharSet = CharSet.Unicode)] private static extern int GetClassName(nint window, StringBuilder name, int capacity);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool EnumChildWindows(nint parent, ChildVisitor visitor, nint parameter);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool IsZoomed(nint window);
     [DllImport("user32.dll")] private static extern nint MonitorFromRect(ref Win32.Rect rectangle, uint flags);
     [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
     [DllImport("gdi32.dll")] private static extern nint CreateCompatibleDC(nint dc);
