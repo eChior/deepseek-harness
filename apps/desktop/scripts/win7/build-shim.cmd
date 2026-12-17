@@ -10,7 +10,7 @@ rem /Brepro replaces the timestamps in the output with a hash of the inputs, so 
 rem the patched Python wheels that carry these DLLs are locked by SHA-256.
 setlocal
 set NoDefaultCurrentDirectoryInExePath=
-set "ROOT=%~dp0.."
+set "ROOT=%~dp0"
 set "NAME=%~1"
 if "%NAME%"=="" set "NAME=dshw7"
 set "DEF=%~2"
