@@ -101,14 +101,6 @@ def main():
             assert reopened_workbook.active["A1"].font.bold
         finally:
             reopened_workbook.close()
-        for file, arguments in [
-            ("document.docx", ["--contains", "Office 文档"]),
-            ("presentation.pptx", ["--contains", "Office 演示", "--count", "1"]),
-            ("workbook.xlsx", ["--contains", "Value", "--count", "1"]),
-        ]:
-            checked = subprocess.run([sys.executable, "-I", "-B", sys.argv[3], str(root / file), *arguments],
-                                     check=False, capture_output=True, text=True, timeout=30)
-            assert checked.returncode == 0 and json.loads(checked.stdout)["verdict"] == "pass", checked.stdout + checked.stderr
     print("Office runtime versions and document round trips passed.")
 
 

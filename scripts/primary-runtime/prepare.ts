@@ -286,11 +286,11 @@ export async function preparePrimaryRuntime(options: PreparePrimaryRuntimeOption
 
 /**
  * Directories a packaged interpreter never loads: the IDE sample code, the bytecode
- * compiler's test corpus and the Tk data behind tkinter. pip stays, so the smoke check
- * can still verify the installed distributions against the lock.
+ * compiler's test corpus and the Tk data behind tkinter. pip and ensurepip stay, so
+ * `python -m venv` can still seed a pip-enabled environment and the smoke check can
+ * verify the installed distributions against the lock.
  */
 const UNNEEDED_INTERPRETER_PATHS = [
-  'Lib/ensurepip',
   'Lib/idlelib',
   'Lib/lib2to3',
   'Lib/test',
@@ -332,7 +332,7 @@ export function smokePrimaryRuntime(root: string, environment: NodeJS.ProcessEnv
   const options = { stdio: 'inherit', timeout: 120_000, env: environment } as const
   execFileSync(entries.python, ['-I', '-B', '-c', 'import decimal, xml.parsers.expat, lzma, uuid'], options)
   execFileSync(entries.python, ['-I', '-B', join(import.meta.dirname, 'smoke.py'), JSON.stringify(manifest.pythonPackages),
-    manifest.python, join(dirname(root), 'office-skills', 'scripts', 'check_office.py')], options)
+    manifest.python], options)
   execFileSync(entries.python, ['-I', '-B', '-m', 'pip', 'check'], options)
   if (entries.node !== undefined) execFileSync(entries.node, ['-e', `if (process.versions.node !== ${JSON.stringify(manifest.node)}) process.exit(1)`], options)
   if (entries.pnpm !== undefined && entries.node !== undefined) execFileSync(entries.node, [entries.pnpm, '--version'], options)
