@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-skill-repo",
   "description": "Mirror a git-hosted skill repository into the DSH home so this distribution can ship new skills without a new installer",
-  "version": "0.3.0-rc.2",
+  "version": "0.3.0-rc.3",
   "publishConfig": {
     "access": "public"
   },
