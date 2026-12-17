@@ -1,5 +1,7 @@
 name: Desktop Linux
 
+# Fork-only packaging lane, triggered from enhanced (re-run trigger comment 2026-12-17).
+
 # Packages the Electron desktop shell for Linux (AppImage + deb + tar.gz) and keeps the
 # artefacts as workflow output. Linux releases carry no signing stage, so every artefact
 # here is unsigned and the job needs no certificates or upload credentials.

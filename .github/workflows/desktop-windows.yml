@@ -1,5 +1,7 @@
 name: Desktop Windows
 
+# Fork-only packaging lane, triggered from enhanced (re-run trigger comment 2026-12-17).
+
 # Packages this distribution's unsigned Windows x64 NSIS installer on GitHub's Windows runner.
 #
 # Upstream ships no Desktop packaging lane: a signed release needs an EV token, SignTool, and a
