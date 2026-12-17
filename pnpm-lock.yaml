@@ -4304,8 +4304,8 @@ importers:
         specifier: 0.28.0
         version: 0.28.0(acb92d1ccbd4da523b3eca0e377c51b1)
       dsh-weknora-panel:
-        specifier: https://codeload.github.com/eChior/dsh-weknora-panel/tar.gz/f1018090da7a2dd3f29eca79216c3461c8c599d8
-        version: https://codeload.github.com/eChior/dsh-weknora-panel/tar.gz/f1018090da7a2dd3f29eca79216c3461c8c599d8(patch_hash=79fa1249f3514277e68ae17b0f7857cbcd6f0be0ba14449878a6b0eb361641ff)
+        specifier: https://codeload.github.com/eChior/dsh-weknora-panel/tar.gz/358e6ff2eb062b75f591b6047749af75ad09ba5e
+        version: https://codeload.github.com/eChior/dsh-weknora-panel/tar.gz/358e6ff2eb062b75f591b6047749af75ad09ba5e(patch_hash=79fa1249f3514277e68ae17b0f7857cbcd6f0be0ba14449878a6b0eb361641ff)
       dsh-workspace-explorer:
         specifier: 1.4.0
         version: 1.4.0
@@ -32521,8 +32521,8 @@ packages:
       '@deepseek-ai/schemastery':
         optional: true
 
-  dsh-weknora-panel@https://codeload.github.com/eChior/dsh-weknora-panel/tar.gz/f1018090da7a2dd3f29eca79216c3461c8c599d8:
-    resolution: {gitHosted: true, integrity: sha512-y0y7+m+Kjbzh1UzQLPa5NELetV7+iOdCZ/8/aEF67nkXqi8YFyeBwoczu3NbJzM7H+pP1CZaX3H448kpTGXIwg==, tarball: https://codeload.github.com/eChior/dsh-weknora-panel/tar.gz/f1018090da7a2dd3f29eca79216c3461c8c599d8}
+  dsh-weknora-panel@https://codeload.github.com/eChior/dsh-weknora-panel/tar.gz/358e6ff2eb062b75f591b6047749af75ad09ba5e:
+    resolution: {gitHosted: true, integrity: sha512-Yp8hf2llntbeaHZcJooRQIKS/LnNhRoY9yigJEwav+oLf0SumfD6R7AcmQcm/hTwMw+oxmI1VQ+KKhrppr4DrA==, tarball: https://codeload.github.com/eChior/dsh-weknora-panel/tar.gz/358e6ff2eb062b75f591b6047749af75ad09ba5e}
     version: 1.2.1
     engines: {node: '>=18.0.0'}
 
@@ -43289,7 +43289,7 @@ snapshots:
       '@deepseek-ai/dsh-working-directory': link:packages/session/working-directory
       '@deepseek-ai/schemastery': link:vendor/schemastery
 
-  dsh-weknora-panel@https://codeload.github.com/eChior/dsh-weknora-panel/tar.gz/f1018090da7a2dd3f29eca79216c3461c8c599d8(patch_hash=79fa1249f3514277e68ae17b0f7857cbcd6f0be0ba14449878a6b0eb361641ff):
+  dsh-weknora-panel@https://codeload.github.com/eChior/dsh-weknora-panel/tar.gz/358e6ff2eb062b75f591b6047749af75ad09ba5e(patch_hash=79fa1249f3514277e68ae17b0f7857cbcd6f0be0ba14449878a6b0eb361641ff):
     dependencies:
       docx-preview: 0.4.1
       xlsx: 0.18.5
