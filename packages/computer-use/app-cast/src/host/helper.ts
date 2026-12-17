@@ -5,7 +5,7 @@ import type { z } from 'zod'
 import { HelperError, messageSchema } from './protocol.ts'
 
 type Message = z.infer<typeof messageSchema>
-type Event = Extract<Message, { event: 'ended' | 'resized' }>
+type Event = Extract<Message, { event: 'ended' | 'resized' | 'frame' }>
 
 /**
  * The helper process as this Host reaches it: Desktop's own child over its pipes, or a companion the platform helper
@@ -27,9 +27,11 @@ export class Helper {
 
   /** @param handle Started helper process. @param timeout Readiness, command and shutdown deadline.
    * @param event Validated capture notification. @param exited Terminal process notification.
+   * @param maxLineBytes Longest output line; the Windows 7 helper's JPEG frames need more than control messages.
    */
   constructor(handle: HelperProcess, private readonly timeout: number,
-    private readonly event: (event: Event) => void, private readonly exited: () => void) {
+    private readonly event: (event: Event) => void, private readonly exited: () => void,
+    private readonly maxLineBytes = 64 * 1024) {
     this.handle = handle
     this.timer = setTimeout(() => { this.fail(new HelperError('native-error', 'Application capture helper did not become ready.')) }, timeout)
     void this.ready.promise.catch((_error: unknown) => {
@@ -51,7 +53,7 @@ export class Helper {
     let start = 0
     while (start < data.length) {
       const newline = data.indexOf(10, start)
-      if ((newline < 0 ? data.length : newline) - start > 64 * 1024) {
+      if ((newline < 0 ? data.length : newline) - start > this.maxLineBytes) {
         this.fail(new HelperError('native-error', 'Application capture response is too large.'))
         return
       }
