@@ -11,9 +11,9 @@ type ReasoningBodyProps = PropsRuntime<'conversation.chat.reasoning.body'> & Pro
  * @param props - display text, streaming state, optional localized labels, and the Factory's locale seat; no Session is required.
  * @returns the standard reasoning content; supplied labels are used without merging defaults.
  */
-export const ReasoningContent = memo(function ReasoningContent({ text, running, labels, t }: FactoryComponentPropsOf<'conversation.chat.reasoning.content'>) {
+export const ReasoningContent = memo(function ReasoningContent({ text, running, labels, transformText, t }: FactoryComponentPropsOf<'conversation.chat.reasoning.content'>) {
   const resolvedLabels = useMemo(() => labels ?? markdownLabels(t), [labels, t])
-  return <MarkdownText text={text} streaming={running} labels={resolvedLabels} variant="compact" />
+  return <MarkdownText text={text} streaming={running} labels={resolvedLabels} transformText={transformText} variant="compact" />
 })
 
 /**
@@ -21,6 +21,9 @@ export const ReasoningContent = memo(function ReasoningContent({ text, running, 
  * @param props - display-ready reasoning and the framework's Factory renderer.
  * @returns an occurrence of the official reasoning Content Factory.
  */
-export function DefaultReasoningBody({ text, running, renderFactorySlot }: ReasoningBodyProps) {
-  return renderFactorySlot('conversation.chat.reasoning.content', { text, running })
+export function DefaultReasoningBody({ text, running, transformText, renderFactorySlot }: ReasoningBodyProps) {
+  return renderFactorySlot('conversation.chat.reasoning.content', {
+    text, running,
+    ...transformText === undefined ? {} : { transformText },
+  })
 }

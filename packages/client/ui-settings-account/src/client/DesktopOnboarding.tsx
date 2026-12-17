@@ -117,10 +117,6 @@ export function DesktopOnboarding({
     if (progress.purpose === 'office') void complete('completed')
     else go('process')
   }, [complete, go, progress.purpose])
-  const startOnboarding = useCallback((): void => { click('next'); go('credit') }, [click, go])
-  const continueFromCredit = useCallback((): void => { click('continue'); go('purpose') }, [click, go])
-  const rechargeCredit = useCallback((): void => { click('charge'); recharge() }, [click, recharge])
-  const laterCredit = useCallback((): void => { click('later'); later() }, [click, later])
   const continueFromPurpose = useCallback((): void => { click('next'); purposeNext() }, [click, purposeNext])
   const finishFromProcess = useCallback((): void => { click('next'); void complete('completed') }, [click, complete])
   if (state.visible && state.status === 'loading') return <OnboardingSurface>
@@ -130,17 +126,16 @@ export function DesktopOnboarding({
   return <>
     <OnboardingSurface exiting={exiting}>
       <section key={step} ref={page} className={`${css.page} ${dialog !== null ? css.blurred : ''}`} data-desktop-onboarding={step} lang={locale} aria-labelledby="desktop-onboarding-title" aria-busy={busy}>
-        {step === 'welcome' && <OnboardingWelcomeStep t={t} locale={locale} colorScheme={colorScheme} heading={heading} busy={busy} onStart={startOnboarding} />}
+        {step === 'welcome' && <OnboardingWelcomeStep t={t} locale={locale} colorScheme={colorScheme} heading={heading} busy={busy} onStart={() => { click('next'); go('purpose') }} />}
         {step === 'credit' && <OnboardingCreditStep t={t} locale={locale} colorScheme={colorScheme} heading={heading} busy={busy}
-          funded={state.creditFunded} canRecharge={canRecharge} onContinue={continueFromCredit}
-          onRecharge={rechargeCredit} onLater={laterCredit} />}
+          funded={state.creditFunded} canRecharge={canRecharge} onContinue={() => { click('continue'); go('purpose') }} onRecharge={() => { click('charge'); recharge() }} onLater={() => { click('later'); later() }} />}
         {step === 'purpose' && <OnboardingPurposeStep t={t} heading={heading} busy={busy} purpose={progress.purpose}
           onSelect={onPurposeSelect} onContinue={continueFromPurpose} />}
         {step === 'process' && <OnboardingProcessStep t={t} heading={heading} busy={busy} process={progress.process}
           onSelect={onProcessSelect} onComplete={finishFromProcess} />}
         {state.error !== null && <div className={css.status} role="alert">{t('onboardingSaveFailed')}<Button disabled={busy} onClick={onRetry}>{t('onboardingRetry')}</Button></div>}
         {step !== 'welcome' && <footer className={css.navigation}>
-          <button type="button" disabled={busy} onClick={() => { click('back'); go(step === 'credit' ? 'welcome' : step === 'purpose' ? 'credit' : 'purpose') }}><span className={css.backIcon} style={{ maskImage: `url(${backIcon})` }} aria-hidden="true" />{t('onboardingBack')}</button>
+          <button type="button" disabled={busy} onClick={() => { click('back'); go(step === 'credit' ? 'welcome' : step === 'purpose' ? 'welcome' : 'purpose') }}><span className={css.backIcon} style={{ maskImage: `url(${backIcon})` }} aria-hidden="true" />{t('onboardingBack')}</button>
           <button type="button" disabled={busy} onClick={() => { click('skip'); setDialog(step === 'credit' ? 'credit-skip' : 'skip') }}>{t('onboardingSkip')}</button>
         </footer>}
       </section>

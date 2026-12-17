@@ -47,6 +47,14 @@ export interface DesktopElectronBuilderConfig {
     readonly allowToChangeInstallationDirectory: false
     readonly installerLanguages: readonly string[]
   }
+  readonly deb: {
+    readonly packageName: string
+    readonly depends: readonly string[]
+    readonly recommends: readonly string[]
+    readonly compression: 'gz'
+    readonly afterInstall: string
+  }
+  readonly releaseInfo: { readonly releaseNotes: string } | undefined
   readonly beforeBuild: () => Promise<boolean>
   readonly beforePack: (context: BeforePackContext) => Promise<void>
   readonly afterPack: (context: AfterPackContext) => Promise<void>

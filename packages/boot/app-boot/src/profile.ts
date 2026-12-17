@@ -43,6 +43,22 @@ export const PROFILES_DIR = 'profiles'
 /** The user patch layer inside a profile directory (hot-reloaded on long-lived surfaces). */
 export const PROFILE_PATCH_FILENAME = 'cordis.patch.yml'
 
+/**
+ * Bundles this fork no longer ships, in addition to the installation's
+ * {@link RETIRED_BUNDLES}.
+ *
+ * The plugin manager reports a profile as having installed every bundle it
+ * lists, so a profile created before a bundle was dropped keeps advertising it
+ * — the user opens the marketplace and sees a plugin that is gone from the
+ * installation. Removing the name here is what clears that row; nothing else
+ * reads the list for this purpose.
+ */
+const FORK_RETIRED_BUNDLES: ReadonlySet<string> = new Set(['dsh-ops', 'billion-context', 'dsh-zh-thinking'])
+
+/** Whether a profile bundle name belongs to the installation's or this fork's retired bundles. */
+function isRetiredBundle(name: string): boolean {
+  return RETIRED_BUNDLES.has(name) || FORK_RETIRED_BUNDLES.has(name)
+}
 /** Package metadata accepted by the profile reader; local profiles need no published identity. */
 export type ProfileManifest = Partial<DshPackageManifest>
 
@@ -231,7 +247,8 @@ export function initProfile(
 ): void {
   mkdirSync(dir, { recursive: true })
   const manifestPath = join(dir, 'package.json')
-  if (!existsSync(manifestPath)) {
+  if (existsSync(manifestPath)) dropRetiredBundles(manifestPath)
+  else {
     const manifest: ProfileManifest & { private: boolean } = {
       name: `dsh-profile-${basename(dir)}`,
       private: true,
@@ -244,6 +261,45 @@ export function initProfile(
   if (!existsSync(patchPath)) writeFileSync(patchPath, PROFILE_PATCH_TEMPLATE)
   const workspacePath = join(dir, 'pnpm-workspace.yaml')
   if (!existsSync(workspacePath)) writeFileSync(workspacePath, PROFILE_PNPM_WORKSPACE)
+}
+
+/**
+ * Remove a retired bundle name from an existing profile manifest.
+ *
+ * Written as a read-modify-write of one field, so every other setting the user
+ * has made in the file survives. A manifest that cannot be parsed is left
+ * alone: rewriting a file we do not understand would lose their edits.
+ * @param manifestPath - the profile's `package.json`.
+ * @returns the names removed, for the caller's log.
+ */
+export function dropRetiredBundles(manifestPath: string): string[] {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  } catch {
+    return []
+  }
+  if (typeof parsed !== 'object' || parsed === null) return []
+  const manifest: Record<string, unknown> = { ...parsed }
+  const dsh = manifest.dsh
+  if (typeof dsh !== 'object' || dsh === null) return []
+  const profile = (dsh as Record<string, unknown>).profile
+  if (typeof profile !== 'object' || profile === null) return []
+  const bundles = (profile as Record<string, unknown>).bundles
+  if (!Array.isArray(bundles)) return []
+  // A name that still resolves under the profile is something the user installed
+  // on purpose; only drop the ones this build no longer ships.
+  const profileRoot = dirname(manifestPath)
+  const installed = (name: string): boolean => existsSync(join(profileRoot, 'node_modules', name, 'package.json'))
+  const retired = (name: unknown): boolean => typeof name === 'string' && isRetiredBundle(name) && !installed(name)
+  const kept = bundles.filter((name: unknown) => !retired(name))
+  const dropped = bundles.filter(retired)
+  if (dropped.length === 0) return []
+  const nextProfile: Record<string, unknown> = { ...(profile as Record<string, unknown>), bundles: kept }
+  const nextDsh: Record<string, unknown> = { ...(dsh as Record<string, unknown>), profile: nextProfile }
+  manifest.dsh = nextDsh
+  writeFileSync(manifestPath, JSON.stringify(manifest, undefined, 2) + '\n')
+  return dropped.map(String)
 }
 
 /** Directory where the link backend of the dsh 0.1.5 releases projected bundle-carried packages into a profile. */
@@ -709,12 +765,12 @@ function normalizeShippedProfile(name: string, dir: string, manifest: ProfileMan
 }
 
 /**
- * Remove {@link RETIRED_BUNDLES} from a profile's bundle list, writing the
+ * Remove retired bundles from a profile's bundle list, writing the
  * manifest back only when it listed one.
  */
-function dropRetiredBundles(dir: string, manifest: ProfileManifest): ProfileManifest {
+function dropRetiredBundlesFromManifest(dir: string, manifest: ProfileManifest): ProfileManifest {
   const bundles = manifest.dsh?.profile?.bundles ?? []
-  const kept = bundles.filter(bundle => !RETIRED_BUNDLES.has(bundle))
+  const kept = bundles.filter(bundle => !isRetiredBundle(bundle))
   if (kept.length === bundles.length) return manifest
   const normalized = withBundles(manifest, kept)
   writeProfileManifest(dir, normalized)
@@ -784,7 +840,7 @@ export function loadProfileDirectory(
   installAnchor: string,
   options: { userLayer?: boolean } = {},
 ): Profile {
-  const manifest = dropRetiredBundles(dir, migrateCuaBundle(dir, readProfileManifest(binName, dir),
+  const manifest = dropRetiredBundlesFromManifest(dir, migrateCuaBundle(dir, readProfileManifest(binName, dir),
     () => resolveBundleDir(binName, '@deepseek-ai/dsh-web-app', installAnchor, dir)))
   const bundles = manifest.dsh?.profile?.bundles ?? []
   const layers: ProfileLayer[] = []

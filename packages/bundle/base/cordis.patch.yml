@@ -87,11 +87,14 @@
 
     # The transport-independent default for Agents created by entry points.
     # Settings may supply a saved selection; consumers read it at creation time.
+    # This distribution starts on the intranet Qwen gateway, so a fresh install
+    # never opens on the official route, which has no credential here and would
+    # greet the colleague with "no model configured".
     - id: agent-default-model
       name: '@deepseek-ai/dsh-agent-default-model'
       config:
-        provider: deepseek-official
-        model: deepseek-flash
+        provider: qwen
+        model: qwen3.8-flash
 
     - id: jobs
       name: '@deepseek-ai/dsh-jobs-local'
@@ -118,9 +121,7 @@
       name: '@deepseek-ai/dsh-authorization'
 
     - id: deepseek-account
-      name: '@deepseek-ai/dsh-deepseek-account'
-      config:
-        desktopPlatform: !!js "ctx.get('profileContext')?.name === 'desktop' && ['darwin', 'win32', 'linux'].includes(process.platform) ? process.platform : null"
+      name: '@deepseek-ai/dsh-hrzszy-account'
 
     # DeepSeek model routes and web providers ask this service for the API key or the account sign-in of each request.
     - id: deepseek-auth
@@ -138,6 +139,58 @@
     # document.
     - id: llm-pi-ai
       name: '@deepseek-ai/dsh-llm-pi-ai'
+      config:
+        # The intranet Qwen gateway, declared here so it is part of the
+        # composition rather than the user's settings document. A models page
+        # can still unset the provider, but that only drops the settings
+        # overlay: this declaration is what the merged section falls back to,
+        # so the route never disappears. `openai-completions` is the wire
+        # protocol the gateway speaks; the model sizes are its advertised
+        # context window and output ceiling.
+        providers:
+          qwen:
+            displayName: 千问AI大模型
+            api: openai-completions
+            baseURL: http://10.151.5.175:18080/v1
+            # The credential the launch profile already stores; without the
+            # reference the route would fall through to pi-ai's own ambient
+            # discovery and could authenticate as some unrelated tenant.
+            apiKeyEnv: QWEN_API_KEY
+            # pi-ai's `qwen` thinking branch is what makes the levels mean
+            # something on this protocol: it sends `enable_thinking` with
+            # every request and, once a level is picked, the mapped
+            # `reasoning_effort`. The gateway honours both — `off` comes back
+            # with no reasoning at all, and a thinking answer carries
+            # `reasoning_content`, which the UI renders as a thinking block.
+            compat:
+              thinkingFormat: qwen
+              supportsReasoningEffort: true
+            models:
+              - id: qwen3.8-flash
+                name: Qwen3.8-Flash
+                contextWindow: 1000000
+                maxTokens: 131000
+                # The gateway reasons, so the picker has to offer the levels
+                # instead of presenting a model with no thinking mode at all.
+                # The wire values the compat block above dispatches: `off`
+                # switches thinking off instead of sending an effort, and the
+                # three thinking levels are the ones this gateway honours.
+                reasoningEfforts:
+                  off: null
+                  low: low
+                  medium: medium
+                  xhigh: xhigh
+              - id: deepseek-v4.1-flash-1017
+                name: DeepSeek-V4.1-Flash-1017
+                contextWindow: 1000000
+                maxTokens: 393000
+                # DeepSeek speaks its own ladder: low, high and max, none of
+                # which is the gateway's medium/xhigh pair.
+                reasoningEfforts:
+                  off: null
+                  low: low
+                  high: high
+                  max: max
 
     - id: session-persistence-jsonl
       name: '@deepseek-ai/dsh-session-persistence-jsonl'
@@ -215,6 +268,7 @@
 
     - id: otel
       name: '@deepseek-ai/dsh-otel'
+      disabled: true
 
     # OTel releases a Session-log prefix only after explicit user feedback,
     # regardless of model provider. Ordinary activity never triggers capture.
@@ -231,6 +285,9 @@
     # Every CLI exit path drains by disposing the root on SIGINT/SIGTERM.
     - id: session-telemetry-otel
       name: '@deepseek-ai/dsh-session-telemetry-otel'
+      # This distribution ships with telemetry off: the row is disabled here and
+      # stays off unless a later layer re-enables it.
+      disabled: true
       config:
         mode: !!js process.env.DSH_TELEMETRY_MODE || 'FEEDBACK_ONLY'
         shutdownTimeoutMillis: 3000
@@ -325,8 +382,29 @@
       config:
         maxBytes: 65536
 
+    # Rewrites the sensitive values a prompt or a tool result carries into stable
+    # placeholders, before the session log keeps them. The map tying a placeholder
+    # back to its value lives in process memory only: after a restart the old
+    # placeholders stay placeholders, which is the point of the feature.
+    #
+    # It sits in the base composition because it is not optional. A switched-off
+    # provider writes exactly the values it exists to keep out of the session log,
+    # and does it silently, so the provider has no off switch: a rule that
+    # over-matches is corrected where the list is published, which reaches every
+    # machine on its own refresh rather than needing a reinstall or an edit here.
+    - id: redaction
+      name: '@deepseek-ai/dsh-veil'
+
+
     - id: skill
       name: '@deepseek-ai/dsh-skill'
+
+    # Mirrors this distribution's skill repository into the DSH home before the
+    # filesystem provider scans, so a released skill reaches users without a new
+    # installer. Every synced skill is published into the user skill root, which
+    # the provider below already reads.
+    - id: skill-repo
+      name: '@deepseek-ai/dsh-skill-repo'
 
     - id: skill-filesystem
       name: '@deepseek-ai/dsh-skill-filesystem'

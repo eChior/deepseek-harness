@@ -12,7 +12,19 @@ export const PROFILE_TEMPLATES: Record<string, ProfileTemplate> = {
     bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-acp-app'],
   },
   web: {
-    bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'],
+    bundles: [
+      '@deepseek-ai/dsh-base',
+      '@deepseek-ai/dsh-web-app',
+      // Distribution additions: the third-party plugins this fork preinstalls.
+      'superpowers-dsh',
+      'dsh-better-sidebar',
+      'dsh-notify-me',
+      'dsh-rewind-plugin',
+      'dshmarket',
+      'dsh-weknora-panel',
+      '@michengai/dsh-skills-manager',
+      '@michengai/dsh-archive-manager',
+    ],
   },
   headless: {
     bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-headless'],

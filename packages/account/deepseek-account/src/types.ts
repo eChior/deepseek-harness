@@ -182,6 +182,14 @@ export interface ChatHistoryExportAccess {
   read(signal: AbortSignal): Promise<ChatHistoryExport | null>
 }
 
+/** Provider-defined session captured outside the Host and handed over through `acceptExternalSession`. */
+export interface ExternalSessionInput {
+  /** Provider tag that owns the payload and understands its credential, such as `rwork`. */
+  readonly provider: string
+  /** Provider-defined credential, such as the cookie header of the captured session. */
+  readonly cookie: string
+}
+
 /** Host-only credentials for an embedded Platform document; never expose through account RPC. */
 export interface PlatformSession {
   readonly origin: string

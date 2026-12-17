@@ -1,5 +1,6 @@
 /** Assistant reasoning disclosure, independent of Tool-call presentation. */
 import { memo, useMemo } from 'react'
+import type { ReactNode } from 'react'
 import { DisclosureRow, IconThinkOutlineRegular, TextShimmer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ChatViewSlotProps, UseDisclosure, UsePresentation } from '../contract/slots.ts'
@@ -43,17 +44,22 @@ function latestCompletedParagraphFirstLine(text: string): string {
  * @param props.usePresentation - live display-policy selector for this reasoning row.
  * @param props.useDisclosure - independent open state with enclosing-Turn resets.
  * @param props.renderSlot - framework renderer for the standard reasoning Body Slot.
+ * @param props.transformText - optional rewriter for the reader's restored redaction view.
+ * @param props.restoreText - optional plain-text form of the reader's restored view.
  * @param props.t - conversation locale seat for the disclosure and running status.
  * @returns the reasoning disclosure.
  */
 export const ReasoningRow = memo(function ReasoningRow({
-  text: rawText, running, textInteractionSource = false, usePresentation, useDisclosure, renderSlot, t,
+  text: rawText, running, textInteractionSource = false, usePresentation, useDisclosure, renderSlot, transformText,
+  restoreText, t,
 }: {
   text: string
   running: boolean
   textInteractionSource?: boolean
   useDisclosure: UseDisclosure
   usePresentation: UsePresentation
+  transformText?: ((value: string) => ReactNode) | undefined
+  restoreText?: ((value: string) => string) | undefined
   t: ChatViewSlotProps['t']
 } & Pick<PropsRenderSlots<'conversation.chat.reasoning.body'>, 'renderSlot'>) {
   const { expanded, toggle } = useDisclosure()
@@ -75,11 +81,18 @@ export const ReasoningRow = memo(function ReasoningRow({
       </span>
     </>
   ), [running, summary])
-  const content = useMemo(() => expanded ? (
-    <div className={css.thinkBody} data-text-interaction-source={textInteractionSource && !running ? '' : undefined}>
-      {renderSlot('conversation.chat.reasoning.body', { rawText, text, running })}
-    </div>
-  ) : undefined, [expanded, renderSlot, running, rawText, text, textInteractionSource])
+  const content = useMemo(() => {
+    if (!expanded) return undefined
+    const bodyText = restoreText === undefined ? text : restoreText(text)
+    return (
+      <div className={css.thinkBody} data-text-interaction-source={textInteractionSource && !running ? '' : undefined}>
+        {renderSlot('conversation.chat.reasoning.body', {
+          rawText, text: bodyText, running,
+          ...transformText === undefined ? {} : { transformText },
+        })}
+      </div>
+    )
+  }, [expanded, renderSlot, restoreText, running, rawText, text, textInteractionSource, transformText])
 
   if (hidden) return null
 

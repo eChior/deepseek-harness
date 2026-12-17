@@ -3,6 +3,7 @@
 /** English strings (the key-set source of truth for this pair). */
 export const en = {
   nav: 'Models',
+  shortcut: 'Models',
   deepSeekAccount: 'DeepSeek Account',
   title: 'Models',
   intro: 'Enter your API keys to use models from the following providers.',
@@ -105,20 +106,20 @@ export const en = {
   maxTokens: 'Max output tokens',
   maxTokensPlaceholder: 'Uses the provider default',
   modelAdvanced: 'Model options',
-  modelInputTypes: 'Input types',
-  modelInputText: 'Text',
-  modelInputImage: 'Image',
   modelReasoning: 'Reasoning levels',
   modelReasoningLevel: 'Level',
   modelReasoningValue: 'API value',
   modelReasoningHelp: 'About reasoning levels',
-  modelReasoningHelpText: 'The API value is sent in the request\'s reasoning-effort field, such as OpenAI\'s reasoning_effort. It defaults to the level name; where the model provider\'s API documentation specifies a different value, follow it. Add Off only for a model that can turn reasoning off; it needs no value, and a value already written in the configuration is kept and sent.',
+  modelReasoningHelpText: 'The API value is sent in the request\'s reasoning-effort field, such as OpenAI\'s reasoning_effort. It defaults to the level name; where the model provider\'s API documentation specifies a different value, follow it. Off turns reasoning off and needs no value; a value already written in the configuration is kept and sent.',
   modelReasoningNeedsLevel: 'Add at least one level besides Off, or turn reasoning levels off.',
   modelReasoningValueRequired: 'Every level besides Off needs an API value, and no value can be empty.',
-  modelReasoningLevelsOnly: 'This API protocol accepts only the minimal, low, medium, high, and xhigh levels, each with its level name as the API value. Change or remove the other levels.',
   modelReasoningAdd: 'Add level',
   modelReasoningRemove: 'Delete level',
   modelReasoningOffValuePlaceholder: 'Turns reasoning off',
+  modelInputTypes: 'Input types',
+  modelInputText: 'Text',
+  modelInputImage: 'Image',
+  modelReasoningLevelsOnly: 'This API protocol accepts only the minimal, low, medium, high, and xhigh levels, each with its level name as the API value. Change or remove the other levels.',
   addModel: 'Add model',
   removeModel: 'Delete model',
   modelsEmpty: 'No models will be shown in the selector. Unlisted IDs can still be sent directly.',
@@ -184,6 +185,7 @@ export type ModelsKey = keyof typeof en
 /** Chinese strings (same keys as {@link en}). */
 export const zh: { [Key in keyof typeof en]: string } = {
   nav: '模型',
+  shortcut: '模型设置',
   deepSeekAccount: 'DeepSeek 账号',
   title: '模型',
   intro: '填入各提供商的 API 密钥即可使用其模型。',
@@ -286,20 +288,20 @@ export const zh: { [Key in keyof typeof en]: string } = {
   maxTokens: '最大输出 token 数',
   maxTokensPlaceholder: '使用提供商默认值',
   modelAdvanced: '模型选项',
-  modelInputTypes: '输入类型',
-  modelInputText: '文本',
-  modelInputImage: '图片',
   modelReasoning: '推理等级',
   modelReasoningLevel: '档位',
   modelReasoningValue: 'API 参数值',
   modelReasoningHelp: '推理等级说明',
-  modelReasoningHelpText: 'API 参数值会写入请求的推理强度字段（如 OpenAI 的 reasoning_effort），默认与档位名相同；如有不同，以模型提供商的 API 文档为准。只有模型支持关闭思考时才添加 Off；它不需要填写参数值，配置中已写入的值会保留并发送。',
+  modelReasoningHelpText: 'API 参数值会写入请求的推理强度字段（如 OpenAI 的 reasoning_effort），默认与档位名相同；如有不同，以模型提供商的 API 文档为准。Off 表示关闭思考，不需要填写参数值；配置中已写入的值会保留并发送。',
   modelReasoningNeedsLevel: '至少添加一个 Off 以外的档位；不需要思考请关闭推理等级。',
   modelReasoningValueRequired: 'Off 以外的档位都需要填写 API 参数值，且参数值不能为空字符串。',
-  modelReasoningLevelsOnly: '此 API 协议仅接受 minimal、low、medium、high 和 xhigh 档位，且每个档位的 API 参数值须与档位名称相同。请修改或删除其他档位。',
   modelReasoningAdd: '添加档位',
   modelReasoningRemove: '删除档位',
   modelReasoningOffValuePlaceholder: '关闭思考',
+  modelInputTypes: '输入类型',
+  modelInputText: '文本',
+  modelInputImage: '图片',
+  modelReasoningLevelsOnly: '此 API 协议仅接受 minimal、low、medium、high 和 xhigh 档位，且每个档位的 API 参数值须与档位名称相同。请修改或删除其他档位。',
   addModel: '添加模型',
   removeModel: '删除模型',
   modelsEmpty: '模型选择器中将不显示任何模型；目录外 ID 仍可直接发送。',
@@ -535,6 +537,7 @@ export const ja = {
   'onboardingSave': '保存して続ける',
   'onboardingSaving': '保存中…',
   'keyRequired': '続けるにはAPIキーを入力してください。',
+  shortcut: 'モデル',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -713,6 +716,7 @@ export const es = {
   onboardingSave: 'Guardar y continuar',
   onboardingSaving: 'Guardando…',
   keyRequired: 'Ingrese una clave API para continuar.',
+  shortcut: 'Modelos',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -891,6 +895,7 @@ export const fr = {
   onboardingSave: 'Enregistrer et continuer',
   onboardingSaving: 'Sauvegarde…',
   keyRequired: 'Entrez une clé API pour continuer.',
+  shortcut: 'Modèles',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -1069,6 +1074,7 @@ export const de = {
   onboardingSave: 'Speichern und fortfahren',
   onboardingSaving: 'Speichern…',
   keyRequired: 'Geben Sie einen API-Schlüssel ein, um fortzufahren.',
+  shortcut: 'Modelle',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -1247,6 +1253,7 @@ export const ru = {
   onboardingSave: 'Сохранить и продолжить',
   onboardingSaving: 'Сохранение…',
   keyRequired: 'Введите ключ API, чтобы продолжить.',
+  shortcut: 'Модели',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -1425,4 +1432,5 @@ export const pt = {
   onboardingSave: 'Salvar e continuar',
   onboardingSaving: 'Salvando…',
   keyRequired: 'Insira uma chave de API para continuar.',
+  shortcut: 'Modelos',
 } satisfies Record<keyof typeof en, string>

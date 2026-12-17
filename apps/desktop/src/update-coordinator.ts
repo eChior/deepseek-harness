@@ -1,6 +1,7 @@
 /** User-authorized downloads and separate installation of one version-bound Desktop release. */
 
 import { existsSync } from 'node:fs'
+import type { EventEmitter } from 'node:events'
 import { join } from 'node:path'
 import { app } from 'electron'
 import electronUpdater, { type AppUpdater, type ProgressInfo, type UpdateInfo, type UpdateCheckResult } from 'electron-updater'
@@ -13,13 +14,69 @@ import type { DesktopUpdateChannel } from './update-channel.ts'
 import type { DesktopUpdateConfigVersion } from './update-settings.ts'
 import { selectUpdateChannel } from './updates/electron-updater/channel.ts'
 import { discardDesktopUpdate } from './updates/electron-updater/discard.ts'
+import { resolveReleaseFeed } from './update-source.ts'
+import { systemVersion } from './win7-environment.ts'
 
 const { autoUpdater } = electronUpdater
+
+/**
+ * Feed the running build should read.
+ *
+ * Windows 7 cannot run the .NET 10 pipeline the modern build ships, so that lane publishes its
+ * own `win7-nightly.yml` next to the regular `nightly.yml`. electron-updater resolves the channel
+ * name to `<channel>.yml`, so picking the channel is how a 6.x machine avoids being offered the
+ * Windows 10 installer — a mismatch here overwrites the working build and Electron 44 refuses to
+ * start on that system.
+ */
+export function updateChannel(osRelease: string = systemVersion(), platform: string = process.platform): string {
+  const legacy = platform === 'win32' && osRelease.startsWith('6.')
+  return legacy ? 'win7-nightly' : 'nightly'
+}
+
+/**
+ * The slice of `electron-updater` this coordinator drives: the flags it sets, the three events it
+ * listens for, and the calls it makes. `electron-updater` exports a class that keeps private
+ * state, so a test cannot assert a plain emitter to `AppUpdater`; naming the members here keeps
+ * the network/platform test boundary typed without an assertion to `unknown`.
+ */
+export interface DesktopUpdaterAdapter extends Pick<EventEmitter, 'on' | 'off' | 'emit'> {
+  /** Whether a check downloads without asking; this coordinator always drives both steps itself. */
+  autoDownload: boolean
+  /** Whether a quit installs whatever finished downloading; installation stays explicit. */
+  autoInstallOnAppQuit: boolean
+  /** Release channel reported to the feed. */
+  channel: string | null
+  /** Whether prerelease versions are eligible. */
+  allowPrerelease: boolean
+  /** Whether a lower version may replace the installed one. */
+  allowDowngrade: boolean
+  /** Points the updater at this distribution's release feed. */
+  setFeedURL(options: Parameters<AppUpdater['setFeedURL']>[0]): void
+  /** Resolves the feed's newest release, or `null` when the updater reports none. */
+  checkForUpdates(): Promise<{
+    isUpdateAvailable: boolean
+    updateInfo: { version: string; releaseNotes?: string | ReadonlyArray<{ version: string; note: string | null }> | null }
+    cancellationToken?: UpdateCheckResult['cancellationToken']
+  } | null>
+  /** Downloads the candidate release and resolves with the verified artefact paths. */
+  downloadUpdate(cancellationToken?: UpdateCheckResult['cancellationToken']): Promise<readonly string[]>
+  /** Quits the application and starts the downloaded installer. */
+  quitAndInstall(isSilent?: boolean, isForceRunAfter?: boolean): void
+}
+
+/** The packaged updater, viewed through the adapter the coordinator drives. */
+const packagedUpdater: DesktopUpdaterAdapter = autoUpdater
+
+/** electron-updater's class supplies members the coordinator does not drive, such as discard internals. */
+function asAppUpdater(updater: DesktopUpdaterAdapter): AppUpdater {
+  return updater as AppUpdater
+}
 
 /** Owns one updater target until its download and installation settle. */
 export class DesktopUpdateCoordinator {
   private current: DesktopUpdateState = { phase: 'idle' }
   private release: { kind: 'none' } | { kind: 'checked' | 'downloaded' | 'handed-off'; version: string } = { kind: 'none' }
+  private notes: string | undefined
   private disposed = false
   private generation = 0
   private switching = 0
@@ -59,11 +116,12 @@ export class DesktopUpdateCoordinator {
    * @param channel - Initial runtime channel; omitted test/local callers retain nightly.
    * @param discard - Clears settled library targets and platform resources before another channel is used.
    * @param feedState - Samples current settings config generation, unlock status, and bundled dsh version for feed headers.
+   * @param releaseFeed - Resolves this distribution's Gitea release download directory before each check.
    */
   constructor(
     private readonly publish: (state: DesktopUpdateState) => DesktopUpdateState,
     private readonly beforeRestart: () => Promise<boolean>,
-    private readonly updater: AppUpdater = autoUpdater,
+    private readonly updater: DesktopUpdaterAdapter = packagedUpdater,
     private readonly enabled: () => boolean = () => app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml')),
     private readonly currentVersion: () => string = () => app.getVersion(),
     private readonly downloadResult?: (success: boolean, reason?: string) => void,
@@ -74,16 +132,17 @@ export class DesktopUpdateCoordinator {
       readonly unlocked: boolean
       readonly bundledDshVersion?: string
     },
+    private readonly releaseFeed: () => Promise<string> = () => resolveReleaseFeed(),
   ) {
-    if (updater === autoUpdater) {
+    if (updater === packagedUpdater) {
       // electron-updater omits this internal transport property from its public declarations.
       // Real-Electron qualification exercises the pinned dependency integration.
-      const transportOwner = updater as AppUpdater & { httpExecutor: DesktopUpdateHttpExecutor }
+      const transportOwner = updater as DesktopUpdaterAdapter & { httpExecutor: DesktopUpdateHttpExecutor }
       transportOwner.httpExecutor = new DesktopUpdateHttpExecutor(
         Number(process.env.DSH_DESKTOP_UPDATE_HTTP_IDLE_TIMEOUT_MS ?? 60_000),
         (authInfo, callback) => { updater.emit('login', authInfo, callback) },
       )
-      installDesktopUpdateProvider(updater, () => {
+      installDesktopUpdateProvider(asAppUpdater(updater), () => {
         const state = this.feedState?.()
         const clientVersion = this.currentVersion()
         return {
@@ -97,7 +156,7 @@ export class DesktopUpdateCoordinator {
     }
     this.updater.autoDownload = false
     this.updater.autoInstallOnAppQuit = false
-    selectUpdateChannel(this.updater, channel)
+    this.applyChannel(channel)
     this.updater.on('download-progress', this.onProgress)
     this.updater.on('update-downloaded', this.onDownloaded)
     this.updater.on('error', this.onError)
@@ -153,12 +212,12 @@ export class DesktopUpdateCoordinator {
       this.assertLive()
       this.release = { kind: 'none' }
       this.cancellation = undefined
-      try { await this.discard(this.updater) } catch (error) {
+      try { await this.discard(asAppUpdater(this.updater)) } catch (error) {
         this.suspendConfiguration('desktop update: could not retire the previous update', 'cleanup')
         throw error
       }
       this.channel = channel
-      selectUpdateChannel(this.updater, channel)
+      this.applyChannel(channel)
       this.configurationError = undefined
       this.setState({ phase: 'checking' })
       const result = await this.doCheck()
@@ -203,13 +262,13 @@ export class DesktopUpdateCoordinator {
       this.assertLive()
       if (this.candidate === undefined) throw new Error('desktop update: no checked update is available')
       if (version !== this.candidate) throw new Error('desktop update: download confirmation is stale')
-      this.setState({ phase: 'downloading', version, percent: 0 })
+      this.setState({ phase: 'downloading', ...this.target(), percent: 0 })
       try {
         await this.updater.downloadUpdate(this.cancellation)
         if (generation !== this.generation || this.disposed) return this.current
         if (!this.downloaded) throw new Error('desktop update: platform preparation did not report readiness')
         this.downloadResult?.(true)
-        return this.setState({ phase: 'ready', version })
+        return this.setState({ phase: 'ready', ...this.target() })
       } catch (error) {
         if (generation !== this.generation || this.disposed) return this.current
         this.release = { kind: 'checked', version }
@@ -232,12 +291,16 @@ export class DesktopUpdateCoordinator {
     if (this.configurationError !== undefined || this.switching > 0) throw new Error('desktop update: channel selection is not ready')
     if (!this.downloaded || this.downloadOperation !== undefined || version !== this.candidate) throw new Error('desktop update: confirmed target is not ready')
     this.installOperation ??= Promise.resolve().then(async () => {
-      this.setState({ phase: 'installing', version })
+      this.setState({ phase: 'installing', ...this.target() })
       try {
-        if (!await this.beforeRestart()) return this.setState({ phase: 'ready', version })
+        if (!await this.beforeRestart()) return this.setState({ phase: 'ready', ...this.target() })
         this.assertLive()
         this.release = { kind: 'handed-off', version }
-        this.updater.quitAndInstall(true, true)
+        // A silent install leaves no window on screen between this process exiting and the
+        // app reopening, so the user cannot tell whether the install is running or stuck.
+        // The builder ships a non-oneClick NSIS wizard, so an interactive install shows its
+        // own progress and completion page while the app is gone.
+        this.updater.quitAndInstall(false, true)
         return this.current
       } catch (error) {
         if (this.current.phase === 'error' && this.current.failedOperation === 'install') return this.current
@@ -255,6 +318,22 @@ export class DesktopUpdateCoordinator {
     // Pending updater promises can still emit EventEmitter errors during shutdown.
     void Promise.allSettled([this.checkOperation, this.downloadOperation, this.installOperation, this.switchTail])
       .then(() => { this.updater.off('error', this.onError) })
+  }
+
+  /**
+   * Apply the 0.3.0 channel flags, then pin a Windows 7 machine to its own 6.x feed.
+   * @param channel - Selected settings channel.
+   */
+  private applyChannel(channel: DesktopUpdateChannel): void {
+    selectUpdateChannel(asAppUpdater(this.updater), channel)
+    const legacy = updateChannel()
+    if (legacy === 'win7-nightly') this.updater.channel = legacy
+  }
+
+  /** Channel name requested from the feed; Windows 7 keeps its legacy lane regardless of settings. */
+  private feedChannel(): string {
+    const legacy = updateChannel()
+    return legacy === 'win7-nightly' ? legacy : this.channel
   }
 
   private get candidate(): string | undefined { return this.release.kind === 'none' ? undefined : this.release.version }
@@ -283,8 +362,11 @@ export class DesktopUpdateCoordinator {
       } : {}) }
   }
 
-  private target(): { version?: string } {
-    return this.candidate === undefined ? {} : { version: this.candidate }
+  private target(): { version?: string; releaseNotes?: string } {
+    return this.candidate === undefined ? {} : {
+      version: this.candidate,
+      ...(this.notes === undefined ? {} : { releaseNotes: this.notes }),
+    }
   }
 
   private async doCheck(): Promise<DesktopUpdateState> {
@@ -292,6 +374,9 @@ export class DesktopUpdateCoordinator {
     try {
       this.assertLive()
       if (!this.enabled()) throw new Error('desktop update: this application has no packaged update source')
+      // The packaged feed points at the public origin; this distribution publishes to its own
+      // repository and Gitea serves each release from the tag directory, so re-point first.
+      this.updater.setFeedURL({ provider: 'generic', url: await this.releaseFeed(), channel: this.feedChannel() })
       const result = await this.updater.checkForUpdates()
       if (generation !== this.generation || this.disposed) return this.current
       if (result === null) throw new Error('desktop update: no check result was returned')
@@ -300,7 +385,11 @@ export class DesktopUpdateCoordinator {
       if (valid(version) === null) throw new Error('desktop update: feed version is invalid')
       this.release = result.isUpdateAvailable && gt(version, this.currentVersion())
         ? { kind: 'checked', version } : { kind: 'none' }
-      return this.setState(this.candidate === undefined ? { phase: 'idle' } : { phase: 'available', version })
+      this.notes = typeof result.updateInfo.releaseNotes === 'string' && result.updateInfo.releaseNotes.trim() !== ''
+        ? result.updateInfo.releaseNotes : undefined
+      return this.setState(this.candidate === undefined
+        ? { phase: 'idle' }
+        : { phase: 'available', ...this.target() })
     } catch (error) {
       if (generation !== this.generation || this.disposed) return this.current
       return this.failure(error, 'check')

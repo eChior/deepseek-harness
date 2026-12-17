@@ -7,7 +7,7 @@ export const en = {
   sessionExpired: 'You have signed out of your account, please log in again.',
   ...onboardingEn,
   close: 'Close', addApiKey: 'Add API Key', retry: 'Sign in again',
-  loginTitle: 'Get started', loginDescription: 'Sign in to your DeepSeek account or add an API Key to get started. Your projects and files are stored locally.',
+  loginTitle: 'Get started', loginDescription: 'Sign in to your account to get started. Your projects and files are stored locally.',
   browserTitle: 'Waiting for sign in', browserPrompt: 'Page did not open automatically? ', copyLink: 'Copy sign-in link', copiedLink: 'Link copied', copyFailed: 'Copy failed',
   browserDescription: ', then open it in your browser to finish signing in.',
   timeoutTitle: 'Sign in timed out', timeoutDescription: 'Sign in again to continue.',
@@ -15,7 +15,7 @@ export const en = {
   platformFailed: 'Could not complete the operation. Try again.', platformRetry: 'Retry',
   loading: 'Loading…', backToHarness: 'Back to DeepSeek Harness',
   settings: 'Settings', contactUs: 'Feedback', menu: 'Account menu',
-  nav: 'Account', signedIn: 'Signed in to DeepSeek', signedOut: 'Not signed in',
+  nav: 'Account', signedIn: 'Signed in', signedOut: 'Not signed in',
   signIn: 'Sign in', signOut: 'Sign out',
   signOutUnknownDescription: 'Could not check running tasks. Signing out may interrupt tasks using this account. Sign out now?',
   signOutDescription: 'Signing out will not delete any data. You can sign in to this account again.',
@@ -24,15 +24,18 @@ export const en = {
   completing: 'Completing sign in…', expired: 'Sign in expired. Try again.',
   failed: 'Could not complete the operation. Try again.',
   noResponse: 'Something went wrong. Please check your network connection and try again.',
-  settingsSignedOutTitle: 'You are not signed in to DeepSeek Harness',
-  settingsSignedOutDescription: 'Sign in to DeepSeek Harness to get your dedicated API Key',
-  signInDescription: 'Use your DeepSeek account to get started.',
+  settingsSignedOutTitle: 'You are not signed in',
+  settingsSignedOutDescription: 'Sign in to use your account',
+  signInDescription: 'Sign in to get started.',
   profileUnavailable: 'Account details are not available yet.',
   balance: 'Topped-up balance', bonusBalance: 'Granted balance', balanceUnavailable: 'View on Platform', balanceSignedOut: 'Sign in to view',
   accountInfo: 'More account information', more: 'More', usage: 'View usage', topUp: 'Top up',
   quotaTitle: 'No balance available',
-  quotaDescription: 'DeepSeek Harness cannot start a new task with this account when no balance is available. Would you like to top up? You can also top up later in Settings → Account.',
-  quotaTopUp: 'Top up',
+  quotaDescription: 'This account has no balance left, so the app cannot start a new task. Ask your administrator for an allocation, or check the usage page to see what was spent.',
+  quotaTopUp: 'View usage',
+  onboardingSignInRequired: 'Sign in to 益办公 before the workspace opens.',
+  onboardingSignInDescription: 'Sign in to start; every conversation and file stays on the intranet.',
+  onboardingSignInAction: 'Sign in',
 } as const
 /** Account locale keys. */
 export type AccountKey = keyof typeof en
@@ -42,7 +45,7 @@ export const zh: Record<AccountKey, string> = {
   sessionExpired: '登录信息已失效，请重新登录',
   ...onboardingZh,
   close: '关闭', addApiKey: '添加 API Key', retry: '重新登录',
-  loginTitle: '开始使用', loginDescription: '登录 DeepSeek 账号，或添加 API Key，即可开始使用。你的项目和文件保存在本地。',
+  loginTitle: '开始使用', loginDescription: '登录华润账号后即可开始使用。你的项目和文件保存在本地。',
   browserTitle: '等待登录', browserPrompt: '没有自动打开新页面？', copyLink: '复制登录链接', copiedLink: '链接已复制', copyFailed: '复制失败',
   browserDescription: '，手动打开登录页完成登录。',
   timeoutTitle: '登录已超时', timeoutDescription: '请重新登录后继续操作。',
@@ -50,7 +53,7 @@ export const zh: Record<AccountKey, string> = {
   platformFailed: '操作未完成，请重试', platformRetry: '重试',
   loading: '加载中…', backToHarness: '返回 DeepSeek Harness',
   settings: '设置', contactUs: '意见反馈', menu: '账号菜单',
-  nav: '账号与余额', signedIn: '已登录 DeepSeek', signedOut: '尚未登录',
+  nav: '账号与余额', signedIn: '已登录', signedOut: '尚未登录',
   signIn: '登录', signOut: '退出登录',
   signOutUnknownDescription: '暂时无法确认任务状态。退出登录可能会中断使用此账号的任务，是否继续？',
   signOutDescription: '退出登录不会丢失任何数据，你仍可以登录此账号。',
@@ -59,15 +62,18 @@ export const zh: Record<AccountKey, string> = {
   completing: '正在完成登录…', expired: '登录已过期，请重试。',
   failed: '操作未完成，请重试。',
   noResponse: '操作未完成，可能是网络异常，请检查你的网络状况后重试',
-  settingsSignedOutTitle: '当前未登录 DeepSeek Harness 账号',
-  settingsSignedOutDescription: '登录 DeepSeek Harness 账号获取专属 API Key',
-  signInDescription: '登录 DeepSeek 账号以开始使用',
+  settingsSignedOutTitle: '当前未登录账号',
+  settingsSignedOutDescription: '登录账号后即可开始使用',
+  signInDescription: '登录华润账号以开始使用',
   profileUnavailable: '账号资料暂不可用',
   balance: '充值余额', bonusBalance: '赠金余额', balanceUnavailable: '前往开放平台查看', balanceSignedOut: '登录后查看',
   accountInfo: '更多账号信息', more: '更多', usage: '查询用量', topUp: '充值',
   quotaTitle: '当前无可用余额',
-  quotaDescription: '没有可用额度时，DeepSeek Harness 无法开始新的任务，是否前往充值？或者可以稍后前往 设置 → 账号与余额 进行充值。',
-  quotaTopUp: '去充值',
+  quotaDescription: '这个账号没有可用额度，益办公无法开始新的任务。请联系管理员分配额度，或在用量页面查看已经消耗的用量。',
+  quotaTopUp: '查看用量',
+  onboardingSignInRequired: '请先登录益办公，完成后才能进入工作区。',
+  onboardingSignInDescription: '登录后即可开始使用；所有对话与文件都留在内网。',
+  onboardingSignInAction: '登录',
 }
 
 /** Japanese copy, checked against the English keys. */
@@ -127,6 +133,9 @@ export const ja = {
   'quotaTitle': '残高がありません',
   'quotaDescription': '残高がない場合、DeepSeek Harness はこのアカウントで新しいタスクを開始できません。チャージしますか？後から設定 → アカウントでチャージすることもできます。',
   'quotaTopUp': 'チャージ',
+  onboardingSignInRequired: '益办公にサインインしてからワークスペースを開きます。',
+  onboardingSignInDescription: 'サインインすると、すべての会話とファイルはイントラネット内に保存されます。',
+  onboardingSignInAction: 'サインイン',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -161,6 +170,9 @@ export const es = {
   quotaTitle: 'No hay saldo disponible',
   quotaDescription: 'DeepSeek Harness no puede iniciar una nueva tarea con esta cuenta cuando no hay saldo disponible. ¿Quieres recargar? También puedes recargar más tarde en Configuración → Cuenta.',
   quotaTopUp: 'Recargar',
+  onboardingSignInRequired: 'Inicia sesión en 益办公 antes de abrir el espacio de trabajo.',
+  onboardingSignInDescription: 'Inicia sesión para empezar; todas las conversaciones y archivos permanecen en la intranet.',
+  onboardingSignInAction: 'Iniciar sesión',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -195,6 +207,9 @@ export const fr = {
   quotaTitle: 'Aucun solde disponible',
   quotaDescription: "DeepSeek Harness ne peut pas démarrer une nouvelle tâche avec ce compte lorsqu'aucun solde n'est disponible. Souhaitez-vous recharger ? Vous pouvez également recharger plus tard dans Paramètres → Compte.",
   quotaTopUp: 'Recharger',
+  onboardingSignInRequired: 'Connectez-vous à 益办公 avant d\'ouvrir l\'espace de travail.',
+  onboardingSignInDescription: 'Connectez-vous pour commencer ; toutes les conversations et fichiers restent sur l\'intranet.',
+  onboardingSignInAction: 'Se connecter',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -229,6 +244,9 @@ export const de = {
   quotaTitle: 'Kein Guthaben verfügbar',
   quotaDescription: 'DeepSeek Harness kann mit diesem Konto keine neue Aufgabe starten, wenn kein Guthaben verfügbar ist. Möchten Sie aufladen? Sie können das Guthaben auch später unter Einstellungen → Konto aufladen.',
   quotaTopUp: 'Auffüllen',
+  onboardingSignInRequired: 'Melden Sie sich bei 益办公 an, bevor der Arbeitsbereich geöffnet wird.',
+  onboardingSignInDescription: 'Melden Sie sich an, um zu beginnen; alle Unterhaltungen und Dateien bleiben im Intranet.',
+  onboardingSignInAction: 'Anmelden',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -263,6 +281,9 @@ export const ru = {
   quotaTitle: 'Нет доступного баланса',
   quotaDescription: 'DeepSeek Harness не может запустить новую задачу с этой учетной записью, если на ней нет баланса. Хотите пополнить счет? Вы также можете пополнить счет позже в «Настройки» → «Аккаунт».',
   quotaTopUp: 'Пополнить',
+  onboardingSignInRequired: 'Войдите в 益办公, чтобы открыть рабочее пространство.',
+  onboardingSignInDescription: 'Войдите, чтобы начать; все диалоги и файлы остаются в интрасети.',
+  onboardingSignInAction: 'Войти',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -297,4 +318,7 @@ export const pt = {
   quotaTitle: 'Nenhum saldo disponível',
   quotaDescription: 'DeepSeek Harness não pode iniciar uma nova tarefa com esta conta quando não houver saldo disponível. Você gostaria de recarregar? Você também pode recarregar mais tarde em Configurações → Conta.',
   quotaTopUp: 'Recarregar',
+  onboardingSignInRequired: 'Inicie sessão no 益办公 antes de abrir a área de trabalho.',
+  onboardingSignInDescription: 'Inicie sessão para começar; todas as conversas e ficheiros permanecem na intranet.',
+  onboardingSignInAction: 'Iniciar sessão',
 } satisfies Record<keyof typeof en, string>

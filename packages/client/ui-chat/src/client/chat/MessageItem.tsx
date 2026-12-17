@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { InjectFace, PropsRenderFactories, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { UserTextFacts } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-store'
 import {
   DisclosureRow, IconBranchOutlineRegular, IconWarningOutlineRegular, IconWifiOffOutlineRegular, IconWifiOutlineRegular,
   InspectButton, JsonBlock, StateDot,
@@ -13,6 +14,7 @@ import type {
 import type { ModelRetryNode, TurnErrorNode, UserMessageNode } from '../contract/snapshot.ts'
 import { CommandStatusRow } from './CommandStatusRow.tsx'
 import { CompactionItem, type CompactionRowInjected } from './CompactionItem.tsx'
+import { restoreUserView, type RestoredView } from './restore-view.ts'
 import { ContextInjectionRow } from './ContextInjectionRow.tsx'
 import { MessageIconActions } from './MessageIconActions.tsx'
 import a11yCss from './accessibility.module.css'
@@ -210,6 +212,7 @@ function UserStyleBubble({
   node, renderSlotChain, content, loadImage, renderFactorySlot, actions,
   pending = false, echo = false, batchStart = false,
   referenceLabels, skillNames, previewAttachments, facts: inputFacts = EMPTY_TEXT_FACTS, interactive = false,
+  useUserPlaceholders,
 }: {
   content: readonly unknown[]
   renderFactorySlot: PropsRenderFactories['renderFactorySlot']
@@ -231,16 +234,29 @@ function UserStyleBubble({
   skillNames?: readonly string[]
   /** Local submission-echo attachments replacing the content-derived attachment sequence. */
   previewAttachments?: readonly UserContentAttachment[]
+  /** Placeholder-to-original map hook; absent rows keep the placeholder visible. */
+  useUserPlaceholders?: SnapshotSelectorHook<ReadonlyMap<string, string> | null>
   /** Inputs used by text transforms, separate from row and rendering props. */
   facts?: Readonly<Partial<UserTextFacts>>
 } & Pick<ChatNodeOwnerProps, 'loadImage'> & Pick<UserContentInput, 'interactive'>): ReactNode {
+  const placeholders = useUserPlaceholders?.(value => value)
   const parts = useMemo(() => contentParts(content), [content])
+  // The user may read what the model must not: swap each placeholder this
+  // machine issued back for its value in the view only. The session log and
+  // every outbound request keep the placeholder; the pre-provider state and a
+  // reader who chose placeholders render exactly what was logged.
+  const displayText = useMemo(() => {
+    if (parts.text === '') return ''
+    if (placeholders === null || placeholders === undefined || placeholders.size === 0) return parts.text
+    const view: RestoredView = restoreUserView(parts.text, placeholders)
+    return view.spans.length === 0 ? parts.text : view.text
+  }, [parts.text, placeholders])
   const prepared = useMemo<UserContentData>(() => ({
-    text: parts.text,
+    text: displayText,
     attachments: previewAttachments ?? parts.attachments,
     extraBlocks: parts.rest,
     ...(referenceLabels === undefined ? {} : { referenceLabels }),
-  }), [parts, previewAttachments, referenceLabels])
+  }), [displayText, parts, previewAttachments, referenceLabels])
   const facts = useMemo<Readonly<Partial<UserTextFacts>>>(() => ({
     ...inputFacts,
     ...(referenceLabels === undefined ? {} : { sessionLabels: referenceLabels }),
@@ -260,7 +276,7 @@ function UserStyleBubble({
         facts,
         interactive,
       })}
-      {actions?.(prepared.text)}
+      {actions?.(parts.text)}
     </div>
   )
 }
@@ -362,7 +378,7 @@ export function PendingSubmissionBubble({ submission, loadImage, renderFactorySl
  * bubble without asking for it.
  */
 export const UserMessageNodeView = memo(function UserMessageNodeView({
-  node, renderFactorySlot, loadImage, renderSlotChain, renderSlot, t,
+  node, renderFactorySlot, loadImage, renderSlotChain, renderSlot, useUserPlaceholders, t,
 }: ChatNodeViewProps<'user' | 'steering'> & {
   /** Bound by the `user` keyed registration, the only entry that declares the seat. */
   renderSlotChain: PropsRenderSlots<'conversation.chat.user.before'>['renderSlotChain']
@@ -393,6 +409,7 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
       renderFactorySlot={renderFactorySlot}
       loadImage={loadImage}
       batchStart={node.kind === 'steering' && node.data.batchStart === true}
+      useUserPlaceholders={useUserPlaceholders}
       {...data.referenceLabels === undefined ? {} : { referenceLabels: data.referenceLabels }}
       {...data.skillNames === undefined ? {} : { skillNames: data.skillNames }}
       actions={renderActions}

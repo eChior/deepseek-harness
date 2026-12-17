@@ -25,7 +25,8 @@ describe('desktop auto-update environment', () => {
     expect(() => resolveDesktopAutoUpdateConfig(environment, 'darwin', 'arm64')).toThrow(/DOWNLOAD_TEST_RELEASE_ID/u)
   })
 
-  it.each([['darwin', 'arm64', 'mac-arm64'], ['darwin', 'x64', 'mac-x64'], ['win32', 'x64', 'win-x64']] as const)
+  it.each([['darwin', 'arm64', 'mac-arm64'], ['darwin', 'x64', 'mac-x64'], ['win32', 'x64', 'win-x64'],
+    ['linux', 'x64', 'linux-x64'], ['linux', 'arm64', 'linux-arm64']] as const)
   ('uses one test release directory for %s %s feeds and binaries', (platform, arch, target) => {
     expect(resolveDesktopAutoUpdateConfig({ DOWNLOAD_TEST_ORIGIN: 'https://updates.example.com',
       DOWNLOAD_TEST_RELEASE_ID: RELEASE_ID }, platform, arch)).toMatchObject({
@@ -111,8 +112,17 @@ describe('desktop auto-update environment', () => {
       DSH_DESKTOP_AUTO_UPDATE_ENV: 'staging',
     })).toThrow(/test.*production/u)
     expect(resolveDesktopAutoUpdateTarget('linux', 'x64')).toBe('linux-x64')
-    expect(() => resolveDesktopUploadConfig({ DSH_DESKTOP_AUTO_UPDATE_ENV: 'production' }, 'linux', 'x64')).toThrow(/unsupported target/u)
+    expect(resolveDesktopAutoUpdateTarget('linux', 'arm64')).toBe('linux-arm64')
+    expect(() => resolveDesktopUploadConfig({ DSH_DESKTOP_AUTO_UPDATE_ENV: 'production' }, 'linux', 'x64')).toThrow(/DOWNLOAD_PROD_COS_BUCKET/u)
+    expect(resolveDesktopUploadConfig({
+      DSH_DESKTOP_AUTO_UPDATE_ENV: 'production', DOWNLOAD_PROD_COS_BUCKET: 'production-bucket',
+    }, 'linux', 'x64')).toMatchObject({ target: 'linux-x64', channel: 'stable' })
     expect(desktopBuildRecordFilename('linux-x64')).toBe('linux-x64-release.json')
+    expect(desktopBuildRecordFilename('linux-arm64')).toBe('linux-arm64-release.json')
+    expect(() => resolveDesktopUploadConfig({
+      DSH_DESKTOP_AUTO_UPDATE_ENV: 'selfhosted',
+      DOWNLOAD_SELFHOST_ORIGIN: 'https://updates.example.com',
+    }, 'linux', 'arm64')).toThrow(/stores nothing in Tencent COS/u)
   })
 
   it('uses stable metadata by default and nightly metadata when explicitly selected', () => {
@@ -132,6 +142,7 @@ describe('desktop auto-update environment', () => {
     for (const channel of ['develop', 'nightly', 'stable'] as const) {
       expect(desktopUpdateMetadataFilename('1.2.3', 'linux', channel)).toBe(`${channel}-linux.yml`)
     }
+    expect(desktopUpdateMetadataFilename('1.2.3', 'linux', 'nightly', 'arm64')).toBe('nightly-linux-arm64.yml')
   })
 })
 
@@ -139,6 +150,8 @@ it.each([
   ['mac-arm64', 'dsh-latest-macos-arm64.dmg'],
   ['mac-x64', 'dsh-latest-macos-x64.dmg'],
   ['win-x64', 'dsh-latest-windows-x64.exe'],
+  ['linux-x64', 'dsh-latest-linux-x64.AppImage'],
+  ['linux-arm64', 'dsh-latest-linux-arm64.AppImage'],
 ] as const)('uses the production origin for website target %s', (target, filename) => {
   expect(desktopWebsiteInstallerUrl(target)).toBe(`https://download.deepseek.com/desktop/${filename}`)
 })

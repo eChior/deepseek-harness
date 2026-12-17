@@ -411,6 +411,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'The host commits accepted images before session events; provider adapters resolve authorized durable references into provider-native content.',
   },
   {
+    key: 'veil',
+    pkg: 'veil',
+    title: 'Prompt redaction before message creation',
+    mode: 'core',
+    note: 'Rewrites the text of an admitted prompt into per-category placeholders while it is still a plain part list, before any caller can append it to a session; the replacement map stays in memory so no file on disk can restore a value.',
+  },
+  {
     key: 'fileUploads',
     pkg: 'client-file-upload',
     title: 'Agent-scoped staged file uploads',
@@ -873,6 +880,13 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Upstream skills of CLI app plugins',
     mode: 'service',
     note: 'Holds what each CLI app plugin registers: downloads the pinned upstream files its entry skill indexes from the vendor\'s GitHub repository, verifies and caches them, and lists the entry skill through `ctx.skills` once they are in place.',
+  },
+  {
+    key: 'skillRepo',
+    pkg: 'skill-repo',
+    title: 'Gitea-hosted skill mirror',
+    mode: 'service',
+    note: 'Mirrors a skill repository over the branch archive, publishes the synced skills into the user skill root that skill-filesystem scans, and falls back to the copy inside this package when the remote never answered.',
   },
   {
     key: 'agents',

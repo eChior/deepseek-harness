@@ -490,8 +490,8 @@ export type PreToolDecision =
  * whose optional `info` is its structured error identity.
  */
 export type PostToolDecision =
-  | { kind: 'accept'; content?: ContentBlock[]; value?: never; additionalContexts?: UserMessage[] }
-  | { kind: 'accept'; value: JsonValue; content?: never; additionalContexts?: UserMessage[] }
+  | { kind: 'accept'; content?: ContentBlock[]; value?: never; meta?: JsonValue; additionalContexts?: UserMessage[] }
+  | { kind: 'accept'; value: JsonValue; content?: never; meta?: never; additionalContexts?: UserMessage[] }
   | { kind: 'block'; feedback: ContentBlock[]; info?: ToolErrorInfo; additionalContexts?: UserMessage[] }
 
 /**

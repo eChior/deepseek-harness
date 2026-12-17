@@ -35,17 +35,29 @@ function writeJson(path: string, value: unknown): void {
   writeFileSync(path, `${JSON.stringify(value, undefined, 2)}\n`, { mode: 0o600 })
 }
 
-function workspaceFile(overrides: Readonly<Record<string, string>> = {}): string {
+function workspaceFile(
+  overrides: Readonly<Record<string, string>> = {},
+  patched: Readonly<Record<string, string>> = {},
+): string {
   const entries = Object.entries(overrides).sort(([left], [right]) => left.localeCompare(right))
   const overrideSection = entries.length === 0
     ? ''
     : `overrides:\n${entries.map(([name, spec]) => `  ${JSON.stringify(name)}: ${JSON.stringify(spec)}`).join('\n')}\n`
-  if (entries.length === 0) return `packages:\n  - .\n\n${WORKSPACE_SETTINGS}`
+  // The packaged runtime installs from its own directory, so the patches this repository applies
+  // through `patchedDependencies` only reach it when they travel with this workspace file. The
+  // runtime installs `--prod`, so patches for build-time packages (`tsdown`, `@yao-pkg/pkg`,
+  // `exceljs`, the FortuneSheet pair, `@electron/osx-sign`) have no dependency to attach to; pnpm
+  // fails the whole install over that, so unused entries are a warning here instead of an error.
+  const patchedEntries = Object.entries(patched).sort(([left], [right]) => left.localeCompare(right))
+  const patchedSection = patchedEntries.length === 0
+    ? ''
+    : `allowUnusedPatches: true\npatchedDependencies:\n${patchedEntries.map(([name, file]) => `  ${JSON.stringify(name)}: ${JSON.stringify(file)}`).join('\n')}\n`
+  if (entries.length === 0) return `packages:\n  - .\n\n${overrideSection}${patchedSection}${WORKSPACE_SETTINGS}`
   const coreBuildSpec = overrides[CORE_BUILD_PACKAGE]
   const coreBuildKey = coreBuildSpec === undefined
     ? CORE_BUILD_PACKAGE
     : `${CORE_BUILD_PACKAGE}@${coreBuildSpec.replace('file:./', 'file:')}`
-  return `packages:\n  - .\n\n${overrideSection}${WORKSPACE_SETTINGS}allowBuilds:\n  node-pty: true\n  koffi: true\n  fs-ext: true\n  ${JSON.stringify(coreBuildKey)}: true\n  '@google/genai': false\n  protobufjs: false\n  node-addon-require-builtin: false\n`
+  return `packages:\n  - .\n\n${overrideSection}${patchedSection}${WORKSPACE_SETTINGS}allowBuilds:\n  node-pty: true\n  koffi: true\n  fs-ext: true\n  ${JSON.stringify(coreBuildKey)}: true\n  '@google/genai': false\n  protobufjs: false\n  node-addon-require-builtin: false\n`
 }
 
 function migrateProfileSettings(projectDir: string): void {
@@ -55,6 +67,33 @@ function migrateProfileSettings(projectDir: string): void {
   if (readFileSync(path, 'utf8').replaceAll('\r\n', '\n') === legacy) {
     writeFileSync(path, workspaceFile())
   }
+}
+
+/**
+ * Fold newly shipped profile bundles into a profile an older release created.
+ *
+ * `initProfile` writes the manifest only when it is absent, so a machine that already ran an
+ * earlier build keeps the bundle list it was created with. The plugin manager reports a plugin as
+ * installed by reading `dsh.profile.bundles`, so a bundle added by a later release stays invisible
+ * there until it is named in this list.
+ * @param projectDir - Profile directory holding the manifest.
+ */
+function reconcileProfileBundles(projectDir: string): void {
+  const path = join(projectDir, 'package.json')
+  if (!existsSync(path)) return
+  let manifest: { dsh?: { profile?: { bundles?: unknown } } }
+  try {
+    manifest = JSON.parse(readFileSync(path, 'utf8')) as typeof manifest
+  } catch {
+    return
+  }
+  const current = manifest.dsh?.profile?.bundles
+  if (!Array.isArray(current)) return
+  const names = current.filter((name): name is string => typeof name === 'string')
+  const missing = WEB_PROFILE.bundles.filter(name => !names.includes(name))
+  if (missing.length === 0) return
+  const profile = { ...manifest.dsh?.profile, bundles: [...names, ...missing] }
+  writeJson(path, { ...manifest, dsh: { ...manifest.dsh, profile } })
 }
 
 /** Initializes the Desktop profile and disables third-party bundles during recovery. */
@@ -86,6 +125,7 @@ export class DesktopProjectManager {
       readDesktopRuntime(this.runtime.dsh)
       migrateProfileSettings(this.paths.profile)
       createPluginProfile(this.paths.profile)
+      reconcileProfileBundles(this.paths.profile)
       removeLinkProjections(this.paths.profile)
     })
   }
@@ -131,7 +171,11 @@ export class DesktopProjectManager {
 }
 
 /** Create build-only project metadata for materializing the signed runtime. */
-export function createRuntimeProjectMetadata(projectDir: string, release: DesktopRelease): void {
+export function createRuntimeProjectMetadata(
+  projectDir: string,
+  release: DesktopRelease,
+  patched: Readonly<Record<string, string>> = {},
+): void {
   mkdirSync(projectDir, { recursive: true, mode: 0o700 })
   const packageSet = verifyDesktopCorePackageSet(projectDir, release.version)
   const manifest = {
@@ -144,7 +188,7 @@ export function createRuntimeProjectMetadata(projectDir: string, release: Deskto
   writeJson(join(projectDir, 'package.json'), manifest)
   writeFileSync(
     join(projectDir, 'pnpm-workspace.yaml'),
-    workspaceFile(desktopCorePackageOverrides(packageSet)),
+    workspaceFile(desktopCorePackageOverrides(packageSet), patched),
     { mode: 0o600 },
   )
 }

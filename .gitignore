@@ -3,6 +3,7 @@ CLAUDE.local.md
 apps/desktop/.env.windows
 apps/desktop/.env.linux
 apps/desktop/.env.macos
+apps/desktop/.env.linux
 apps/desktop/*.p12
 node_modules/
 lib/
@@ -57,3 +58,45 @@ native/system/test/bin/
 # Node heap snapshots and fatal-error reports that the source launchers write to the repository root.
 /Heap.*.heapsnapshot
 /report.*.json
+
+# The WPS-backed Office converter is compiled from the source beside it during packaging.
+apps/desktop/resources/wps/wps2pdf
+
+# The optional image reader is compiled on demand and published on the intranet; only its
+# source lives here.
+packages/security/veil/ocr/bin/
+packages/security/veil/ocr/obj/
+packages/security/veil/ocr/out/
+packages/security/veil/ocr/*.zip
+
+# Per-department Qwen keys are deployment secrets: the packaging step writes this file from
+# the DSH_QWEN_KEYS secret, and a build without the secret ships an empty table.
+packages/credentials/hrzszy-account/assets/qwen-keys.json
+# The staff roster travels as ciphertext; the key it was sealed with is a CI secret.
+packages/security/redaction/assets/roster.key
+# The skill repository token a deployment ships, written from DSH_SKILLS_TOKEN at build time.
+packages/skill/skill-repo/assets/skills.token
+
+
+# Scratch files the file tools and the dev launcher leave behind.
+.dsh-ops-update-*.lock
+
+# The reader archives travel as release assets; GitHub will not take a pack this
+# large through the proxy, so the build downloads them instead.
+apps/desktop/resources/ocr/*.zip
+!apps/desktop/resources/ocr/dsh-ocr-win-x64.zip
+!apps/desktop/resources/ocr/dsh-ocr-win7-x64.zip
+!apps/desktop/resources/ocr/dsh-ocr-linux-arm64.zip
+
+# The reader's publish output: rebuilt from source, never committed.
+packages/security/redaction/out/
+
+dev-desktop.log
+
+# 本地双击启动器
+启动开发版.bat
+
+# The knowledge-base panel's address and API key — a build artefact, never committed.
+packages/bundle/web-app/node_modules/dsh-weknora-panel/config.json
+# The desktop carries the deployed knowledge-base settings the first start seeds.
+apps/desktop/resources/weknora.json

@@ -31,6 +31,8 @@ import type {
 } from './contract/slots.ts'
 import type { ChatSnapshot } from './contract/snapshot.ts'
 import { EMPTY_CHAT_SNAPSHOT } from './contract/snapshot.ts'
+import type { RedactionEntryView } from '@deepseek-ai/dsh-api-veil-controller/types'
+import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { ApprovalCommand } from './chat/ApprovalCommand.tsx'
 import { sessionFilePath } from './file-path.ts'
 import { ChatView } from './chat/ChatView.tsx'
@@ -46,13 +48,18 @@ import { TranscriptViewRow, type TranscriptViewRowInjected } from './settings/Tr
 import { createChatStore } from './stores.ts'
 import { TranscriptViewPolicy } from './transcript-view.ts'
 import { derivePresentationPolicy } from './presentation-policy.ts'
-import { CHAT_SETTINGS_NAMESPACE, DEFAULT_LINK_OPENING, DEFAULT_TRANSCRIPT_VIEW_MODE, type ChatSettings } from '../chat-settings.ts'
+import { CHAT_SETTINGS_NAMESPACE, DEFAULT_LINK_OPENING, DEFAULT_REDACTION_HIGHLIGHT, DEFAULT_REDACTION_USER_VIEW, DEFAULT_TRANSCRIPT_VIEW_MODE, type ChatSettings, type RedactionUserView } from '../chat-settings.ts'
 import { LinkOpeningRow, type LinkOpeningRowInjected } from './settings/LinkOpeningRow.tsx'
 import { PerformanceUsageRow, type PerformanceUsageRowInjected } from './settings/PerformanceUsageRow.tsx'
 import { PerformanceUsagePolicy } from './performance-usage.ts'
 import { useTurnDataValue } from './chat/use-turn-data.ts'
 import { bindDisclosure } from './chat/use-disclosure.ts'
 import { useFlowHidden, useMotionHidden } from './chat/flow-motion.ts'
+
+/** The redaction namespace method this plugin reads; a deployment without the controller has none. */
+interface RedactionEntriesNamespace {
+  readonly entries?: () => Promise<RemoteResult<readonly RedactionEntryView[]>>
+}
 
 /** Bind group and header visibility to the viewport of one flow render. */
 export const CHAT_FLOW_INJECT: ChatFlowInjected = {
@@ -66,6 +73,30 @@ export const CHAT_FLOW_INJECT: ChatFlowInjected = {
   },
 }
 
+/** Re-read interval for the redaction placeholder table, in milliseconds. */
+const PLACEHOLDER_POLL_MS = 2000
+
+// The node injection descriptor is a module-level constant shared by every
+// registration, so the redaction sources it exposes live at module scope too.
+// apply() resets them and owns the subscriptions that keep the visible
+// placeholder view in step with the reader's chosen redaction view.
+const redactionPlaceholders = createSnapshotStore<ReadonlyMap<string, string> | null>(null)
+const redactionView = createSnapshotStore<RedactionUserView>(DEFAULT_REDACTION_USER_VIEW)
+const redactionHighlightColor = createSnapshotStore<string>(DEFAULT_REDACTION_HIGHLIGHT)
+const visiblePlaceholders = createSnapshotStore<ReadonlyMap<string, string> | null>(null)
+
+/**
+ * Project the provider's placeholder table through the reader's redaction view.
+ * Placeholders restore in the view only while the user reads originals; the
+ * badge's "show placeholders" choice flips the same store every renderer sees.
+ */
+function projectRedactionView(): void {
+  const map = redactionPlaceholders.getSnapshot()
+  // `null` keeps renderers in the pre-provider state (placeholders visible);
+  // an empty map means a provider answered but this view shows placeholders.
+  visiblePlaceholders.set(redactionView.getSnapshot() === 'original' ? map : map === null ? null : new Map())
+}
+
 /** Bind node-local sources and forward the flow's existing visibility hook. */
 export const CHAT_NODE_INJECT: ChatNodeInjected = {
   hooks: {
@@ -75,6 +106,8 @@ export const CHAT_NODE_INJECT: ChatNodeInjected = {
     disclosure: (_standard, { disclosureReset }) => bindDisclosure(disclosureReset),
     groupAction: (_standard, { useGroupAction }) => useGroupAction,
     presentation: (_standard, { usePresentation }) => usePresentation,
+    userPlaceholders: visiblePlaceholders,
+    redactionHighlight: redactionHighlightColor,
   },
 }
 
@@ -198,6 +231,68 @@ export function apply(ctx: Context): void {
     name: 'conversation.chat.user.content', scope: 'session', locale: NS,
     children: { 'conversation.chat.user.images': { kind: 'single', scope: 'session' } },
   }, UserContent)
+  // The user's own view of redacted text: the provider's placeholder table.
+  // A `null` value means no provider answered yet; renderers keep the
+  // placeholders visible instead of guessing. The table is re-read on a timer
+  // because a session issues new placeholders continuously — reading it once at
+  // mount would leave every later turn showing placeholders the reader could
+  // not restore.
+  redactionPlaceholders.set(null)
+  redactionView.set(chatSettings.getSnapshot().value?.redactionUserView ?? DEFAULT_REDACTION_USER_VIEW)
+  redactionHighlightColor.set(chatSettings.getSnapshot().value?.redactionHighlightColor ?? DEFAULT_REDACTION_HIGHLIGHT)
+  projectRedactionView()
+  ctx.effect(() => {
+    const stopPlaceholders = redactionPlaceholders.subscribe(projectRedactionView)
+    const stopView = redactionView.subscribe(projectRedactionView)
+    return () => { stopPlaceholders(); stopView() }
+  }, 'ui-chat: redaction user view projection')
+  ctx.effect(() => {
+    const syncSettings = (): void => {
+      redactionView.set(chatSettings.getSnapshot().value?.redactionUserView ?? DEFAULT_REDACTION_USER_VIEW)
+      redactionHighlightColor.set(chatSettings.getSnapshot().value?.redactionHighlightColor ?? DEFAULT_REDACTION_HIGHLIGHT)
+    }
+    syncSettings()
+    return chatSettings.subscribe(syncSettings)
+  }, 'ui-chat: redaction settings')
+  // Which conversation is on screen. The mapping table itself is machine-wide, so
+  // this only decides when to read it again: switching tasks is the moment a
+  // pairing minted since the last read may have appeared.
+  const viewingSession = createSnapshotStore<string | null>(null)
+  const readUserPlaceholders = async (): Promise<void> => {
+    const redaction = ctx.get('remote.veil') as RedactionEntriesNamespace | undefined
+    if (redaction?.entries === undefined) return
+    try {
+      const result = await redaction.entries()
+      const rows = result.ok ? result.value : []
+      const previous = redactionPlaceholders.getSnapshot()
+      // Publish a new map only when the table changed, so a steady session does
+      // not invalidate every renderer on every tick.
+      if (previous !== null && previous.size === rows.length
+        && rows.every(entry => previous.get(entry.placeholder) === entry.original)) return
+      redactionPlaceholders.set(new Map(rows.map(entry => [entry.placeholder, entry.original])))
+    } catch (_error) {
+      // An absent or failing provider leaves the placeholders visible.
+    }
+  }
+  ctx.effect(() => {
+    const current = ctx.uiSession.adapter.current
+    const sync = (): void => {
+      const next = current.getSnapshot().key ?? null
+      if (next === viewingSession.getSnapshot()) return
+      viewingSession.set(next)
+      // Read again rather than keep the old map: a task opened for the first time
+      // in this process may have pairings the last read did not see.
+      void readUserPlaceholders()
+    }
+    const unsubscribe = current.subscribe(sync)
+    sync()
+    return () => { unsubscribe() }
+  }, 'ui-chat: redaction table of the Session on screen')
+  void readUserPlaceholders()
+  ctx.effect(() => {
+    const timer = window.setInterval(() => { void readUserPlaceholders() }, PLACEHOLDER_POLL_MS)
+    return () => { window.clearInterval(timer) }
+  }, 'ui-chat: redaction placeholder table')
 
   ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
     name: 'settings.general.group.display.item',
@@ -275,7 +370,12 @@ export function apply(ctx: Context): void {
         return {
           ...nodeSources(binding),
           fileDrag: ctx.fileDrag.actions,
-          hooks: { presentation, interactionIds: ctx.uiConversation.interactions },
+          hooks: {
+            presentation,
+            interactionIds: ctx.uiConversation.interactions,
+            userPlaceholders: redactionPlaceholders,
+            redactionHighlight: redactionHighlightColor,
+          },
           dispatchInteraction: gesture => ctx.uiConversation.interactions.dispatch(sessionId, gesture),
           // Files open in the right Sidebar, not in a desktop application: the
           // content stays in the product, beside the conversation that produced

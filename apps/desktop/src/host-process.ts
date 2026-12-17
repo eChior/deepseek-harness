@@ -3,9 +3,10 @@
 import { spawn, type ChildProcess, type Serializable } from 'node:child_process'
 import { DesktopParentAuthentication } from './parent-authentication.ts'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import type { PlatformSession } from '@deepseek-ai/dsh-deepseek-account'
-import { desktopNodeEnvironment } from './node-environment.ts'
+import { desktopNodeEnvironment, officeCliEnvironment } from './node-environment.ts'
 import { parsePluginOperationRecord, type PluginOperationRecord, type PluginOperationRunId } from '@deepseek-ai/dsh-plugin-manager/diagnostic'
 
 /** The parts of a spawned Host process a {@link DesktopHostChannel} uses; a `ChildProcess` satisfies it. */
@@ -255,8 +256,14 @@ export class DesktopHostProcess {
     if (this.child !== undefined) return this.readyPromise
     const entry = join(this.runtimeDir, 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'lib', 'index.js')
     const { inspectPort, primaryRuntime, packageManager, frameReceiverPath, environment = process.env, channels = [] } = this.options
+    // Preloaded before the entry so the opendir probe is installed before any package import
+    // creates the `node:fs/promises` namespace; a guard inlined in the entry would run too late.
+    const opendirGuard = pathToFileURL(join(this.runtimeDir, 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'lib', 'opendir-guard.js')).href
+    const payloadRuntime = primaryRuntime ?? join(this.runtimeDir, '..', 'runtime', 'primary-runtime')
     const child = spawn(this.node, [
       '--expose-internals',
+      '--no-deprecation',
+      '--import', opendirGuard,
       ...(inspectPort === undefined ? [] : [`--inspect=127.0.0.1:${String(inspectPort)}`]),
       entry,
       this.runtimeDir,
@@ -267,7 +274,7 @@ export class DesktopHostProcess {
       ...(frameReceiverPath === undefined ? [] : ['--frame-receiver-path', frameReceiverPath]),
     ], {
       cwd: this.projectDir,
-      env: desktopNodeEnvironment(this.node, undefined, environment),
+      env: { ...desktopNodeEnvironment(this.node, undefined, environment), ...officeCliEnvironment(payloadRuntime) },
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     })
     this.child = child

@@ -39,7 +39,9 @@ describe('AssistantMarkdown reasoning blocks', () => {
     expect(view.getAllByRole('button')).toHaveLength(1)
     expect(view.container.querySelectorAll('[data-variant="think"]')).toHaveLength(1)
     fireEvent.click(view.getByRole('button'))
-    expect(calls).toHaveBeenCalledWith('conversation.chat.reasoning.body', { rawText: text, text, running: false })
+    expect(calls).toHaveBeenCalledWith('conversation.chat.reasoning.body', {
+      rawText: text, text, running: false, transformText: expect.any(Function),
+    })
     expect(view.getByText('Visible reasoning').tagName).toBe('STRONG')
     expect(blocks.map(block => block.text)).toEqual(texts)
   })

@@ -213,11 +213,13 @@ async saveImages(inputs: readonly SaveImageAttachment[]): Promise<readonly Image
  * Every image part counts toward `maxImagesPerMessage` and `maxMessageImageBytes`;
  * a stored image counts the bytes of the upload that stored it. Refused content
  * starts no writes. A prompt without encoded images performs no storage operation.
+ * When the caller also supplies a reader, keep the text it read beside that image.
  * @param content - prompt parts in message order after upload receipt resolution.
- * @returns admitted prompt parts in the same order as `content`.
+ * @param reader - local image reader; its text travels beside the durable image reference.
+ * @returns admitted prompt parts in the same order as `content`; with a reader, each image followed by its text.
  * @throws AttachmentError when the image batch is refused.
  */
-async admitPromptContent( content: readonly AttachmentAdmissionPart[], ): Promise<AdmittedPromptContentPart[]>
+async admitPromptContent( content: readonly AttachmentAdmissionPart[], reader?: LocalImageReader, ): Promise<AdmittedPromptContentPart[]>
 
 /**
  * Decode and durably commit one canonical base64 file upload.

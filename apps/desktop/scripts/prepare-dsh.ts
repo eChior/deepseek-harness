@@ -39,6 +39,7 @@ import { buildCuaAnimator } from './build-cua-animator.ts'
 import { verifyWindowsCuaHelper } from './verify-windows-cua-helper.ts'
 import { downloadRuntimeNpmPackage } from '../../../scripts/primary-runtime/prepare.ts'
 import { selectOfficeEngine } from '../../../scripts/libreoffice-packages.mjs'
+import { applyRuntimeOverlay, pinRuntimeOverlayVersions } from './runtime-overlay.ts'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const BUILD_PATHS = resolveDesktopTargetBuildPaths()
@@ -49,7 +50,8 @@ const RUNTIME_ROOT = BUILD_PATHS.runtime
 const PNPM_BUILD_STATE = BUILD_PATHS.dshPnpm
 const PACKAGE_SET_ROOT = BUILD_PATHS.packageSet
 const NODE = preparedElectronExecutable(BUILD_PATHS.electron, desktopTargetPlatform(resolveDesktopBuildTarget()).platform)
-const PNPM = join(RUNTIME_ROOT, 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs')
+const PRIMARY_PNPM = join(RUNTIME_ROOT, 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs')
+const PNPM = existsSync(PRIMARY_PNPM) ? PRIMARY_PNPM : join(RUNTIME_ROOT, 'pnpm', 'bin', 'pnpm.mjs')
 
 function manifestVersion(path: string, subject: string): string {
   const manifest = JSON.parse(readFileSync(path, 'utf8')) as { version?: unknown }
@@ -70,7 +72,23 @@ function desktopRelease(): DesktopRelease {
     hostProtocolVersion: DESKTOP_HOST_PROTOCOL_VERSION,
     nodeVersion: runtime.node,
     pnpmVersion: runtime.pnpm,
+    ...(typeof runtime.npm === 'string' ? { npmVersion: runtime.npm } : {}),
   })
+}
+
+/**
+ * Let the bundled runtime install this distribution's preinstalled plugins.
+ *
+ * Those plugins reach third-party packages hosted in git repositories, which pnpm refuses as a
+ * subdependency while `blockExoticSubdeps` holds its default. pnpm 11 reads that setting only from
+ * `pnpm-workspace.yaml`, so an `.npmrc` entry has no effect.
+ */
+function allowExoticSubdependencies(): void {
+  const manifest = join(BUILD_ROOT, 'pnpm-workspace.yaml')
+  const current = existsSync(manifest) ? readFileSync(manifest, 'utf8') : ''
+  if (/^blockExoticSubdeps:/mu.test(current)) return
+  const separator = current.length === 0 || current.endsWith('\n') ? '' : '\n'
+  writeFileSync(manifest, `${current}${separator}blockExoticSubdeps: false\n`)
 }
 
 function runPnpm(args: readonly string[]): Promise<void> {
@@ -82,6 +100,7 @@ function runPnpm(args: readonly string[]): Promise<void> {
     const userConfig = join(config, 'npmrc')
     mkdirSync(config, { recursive: true })
     writeFileSync(userConfig, '')
+    allowExoticSubdependencies()
     const child = spawn(NODE, [
       '--expose-internals',
       PNPM,
@@ -108,12 +127,18 @@ function runPnpm(args: readonly string[]): Promise<void> {
         XDG_CONFIG_HOME: config,
         XDG_STATE_HOME: join(PNPM_BUILD_STATE, 'state'),
       },
-      stdio: 'inherit',
+      stdio: ['ignore', 'pipe', 'pipe'],
     })
+    let output = ''
+    child.stdout?.on('data', (chunk: Buffer) => { output += chunk.toString(); process.stdout.write(chunk) })
+    child.stderr?.on('data', (chunk: Buffer) => { output += chunk.toString(); process.stderr.write(chunk) })
     child.once('error', reject)
     child.once('close', (code, signal) => {
       if (code === 0) resolvePromise()
-      else reject(new Error(`desktop runtime: pnpm exited with ${String(code ?? signal)}`))
+      else {
+        const tail = output.trim().slice(-4000)
+        reject(new Error(`desktop runtime: pnpm exited with ${String(code ?? signal)}${tail === '' ? '' : `\n${tail}`}`))
+      }
     })
   })
 }
@@ -133,6 +158,14 @@ async function main(): Promise<void> {
       createRuntimeProjectMetadata(BUILD_ROOT, release)
       return prepareRuntimePatches(BUILD_ROOT, resolve(APP_ROOT, '..', '..'))
     })
+    // Windows 7 build: install exactly the dependency versions the runtime overlay was built for.
+    const win7Overlay = process.env.DSH_WIN7_RUNTIME_OVERLAY
+    if (win7Overlay !== undefined && win7Overlay !== '') {
+      await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:win7-pins', async () => {
+        const pins = pinRuntimeOverlayVersions(resolve(win7Overlay), join(BUILD_ROOT, 'pnpm-workspace.yaml'))
+        for (const [name, version] of Object.entries(pins)) console.log(`win7 pin: ${name}@${version}`)
+      })
+    }
     await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:lockfile', () => runPnpm(['install', '--lockfile-only']))
     verifyRuntimePatches(BUILD_ROOT, patches)
     const lockfile = readFileSync(join(BUILD_ROOT, 'pnpm-lock.yaml'), 'utf8')
@@ -162,6 +195,12 @@ async function main(): Promise<void> {
         }, join(DSH_OUTPUT_ROOT, 'node_modules', 'sharp'), BUILD_PATHS.downloads)
       }
     })
+    // Windows 7 build: replace and add runtime files before the descriptor records their digests.
+    if (win7Overlay !== undefined && win7Overlay !== '') {
+      await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:win7-overlay', async () => {
+        for (const path of applyRuntimeOverlay(resolve(win7Overlay), DSH_OUTPUT_ROOT)) console.log(`win7 overlay: ${path}`)
+      })
+    }
     writeFileSync(join(DSH_OUTPUT_ROOT, 'package.json'), `${JSON.stringify({
       name: '@deepseek-ai/dsh-desktop-runtime', private: true, version: release.version, type: 'module',
       dependencies: Object.fromEntries(packageSet.packages.map(entry => [entry.name, entry.version])),
@@ -189,7 +228,11 @@ async function main(): Promise<void> {
       await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'sign:primary-native', () => signMacOSRuntime(join(RUNTIME_ROOT, 'primary-runtime'), resolveDesktopAppId(process.env), resolveMacOSSigningEnvironment(process.env), target.arch, cacheDirectory, 'primary'))
     }
     await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:manifests', () => prepareRuntimeManifests(DSH_OUTPUT_ROOT))
-    await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:primary-smoke', async () => smokePrimaryRuntime(join(RUNTIME_ROOT, 'primary-runtime')))
+    const legacyWin7Runtime = process.env.DSH_WIN7_RUNTIME_DIST !== undefined && process.env.DSH_WIN7_RUNTIME_DIST !== ''
+      && !existsSync(join(RUNTIME_ROOT, 'primary-runtime', 'runtime.json'))
+    if (!legacyWin7Runtime) {
+      await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:primary-smoke', async () => smokePrimaryRuntime(join(RUNTIME_ROOT, 'primary-runtime')))
+    }
     await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'runtime:write-descriptor', async () => {
       const writeRuntime = target.platform === 'win32' ? writeDesktopRuntimeAsync : writeDesktopRuntime
       return writeRuntime(DSH_OUTPUT_ROOT, release, packageSet.packages.map(entry => entry.name), target)

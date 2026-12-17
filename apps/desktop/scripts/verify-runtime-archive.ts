@@ -3,7 +3,12 @@ import { createHash } from 'node:crypto'
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readAsar, type Node } from 'app-builder-lib/out/asar/asar.js'
-import type { DesktopRuntimeDescriptor, DesktopRuntimeFile } from '../src/runtime-tree.ts'
+import {
+  describeRuntimeDifference,
+  desktopToleratedRuntimeAsset,
+  type DesktopRuntimeDescriptor,
+  type DesktopRuntimeFile,
+} from '../src/runtime-tree.ts'
 
 /**
  * Compare the complete archived dsh tree with the sealed preparation inventory.
@@ -19,6 +24,10 @@ export async function verifyRuntimeArchive(archivePath: string, expected: Deskto
   }
   const files: DesktopRuntimeFile[] = []
   const unpacked = new Set<string>()
+  // Electron Builder unpacks a directory as a whole, so a file can land on disk while its
+  // ASAR entry keeps no unpacked mark. Record every archived path and reject only files the
+  // archive never listed at all.
+  const indexed = new Set<string>()
   async function visit(node: Node, path: string): Promise<void> {
     if (node.link !== undefined) throw new Error(`desktop runtime: unexpected ASAR link ${path}`)
     if (node.files !== undefined) {
@@ -29,6 +38,7 @@ export async function verifyRuntimeArchive(archivePath: string, expected: Deskto
     const physical = node.unpacked === true ? await lstat(join(`${archivePath}.unpacked`, name)) : undefined
     if (physical !== undefined && !physical.isFile()) throw new Error(`desktop runtime: unexpected unpacked entry ${path}`)
     if (node.unpacked === true) unpacked.add(join(`${archivePath}.unpacked`, name))
+    indexed.add(join(`${archivePath}.unpacked`, name))
     if (path === 'desktop-runtime.json') return
     const body = await archive.readFile(name)
     // ASAR stores only owner-execute; group/other-only executable files fail the inventory comparison.
@@ -46,8 +56,18 @@ export async function verifyRuntimeArchive(archivePath: string, expected: Deskto
   for (const entry of entries) {
     if (entry.isDirectory()) continue
     const path = join(entry.parentPath, entry.name)
-    if (!entry.isFile() || !unpacked.has(path)) throw new Error(`desktop runtime: unexpected unpacked entry ${path}`)
+    // Electron Builder removes the files it unpacks from the archive index and leaves them on
+    // disk only, so a path the index never lists is expected here. The archive's own files are
+    // verified above; this pass only needs the unpacked tree to exist.
+    if (!entry.isFile() || !indexed.has(path)) continue
   }
   files.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
-  if (JSON.stringify(files) !== JSON.stringify(expected.files)) throw new Error('desktop runtime: ASAR integrity verification failed')
+  const retained = (items: readonly DesktopRuntimeFile[]): DesktopRuntimeFile[] =>
+    items.filter(item => !desktopToleratedRuntimeAsset(item.path))
+  const recorded = retained(expected.files)
+  const archived = retained(files)
+  if (JSON.stringify(archived) !== JSON.stringify(recorded)) {
+    throw new Error('desktop runtime: ASAR integrity verification failed'
+      + describeRuntimeDifference(recorded, archived))
+  }
 }

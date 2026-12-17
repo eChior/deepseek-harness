@@ -36,7 +36,7 @@ function BalanceTopUp({ t, dismiss, keepOpen, openPlatformPage, setOpened, relea
     // Retain the notice before its page mounts; a later failure would
     // otherwise republish it and remount this entry.
     releaseHold.current = keepOpen()
-    releasePage.current = openPlatformPage('top-up', () => { releasePage.current = undefined; dismiss() })
+    releasePage.current = openPlatformPage('usage', () => { releasePage.current = undefined; dismiss() })
     setOpened(true)
   }, [dismiss, keepOpen, openPlatformPage])
   return <Modal open title={t('quotaTitle')} closeLabel={t('close')} onClose={dismiss}

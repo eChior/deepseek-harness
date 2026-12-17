@@ -38,9 +38,11 @@
 # `dsh.client` rows are the browser roster the modules node half scans into
 # window.__DSH_BOOT__; the modules row is simultaneously a host row.
 - insert:
+    # This distribution ships product telemetry off. Upstream enables both rows
+    # only under the desktop profile; here the row stays disabled everywhere.
     - id: desktop-product-telemetry
       name: '@deepseek-ai/dsh-host-product-telemetry-otel'
-      disabled: !!js "ctx.get('profileContext')?.name !== 'desktop'"
+      disabled: true
       config:
         scheduledDelayMillis: 30000
         timeoutMillis: 15000
@@ -52,7 +54,7 @@
 
     - id: product-analytics
       name: '@deepseek-ai/dsh-client-product-analytics'
-      disabled: !!js "ctx.get('profileContext')?.name !== 'desktop'"
+      disabled: true
       config:
         enabled: true
         appVersion: !!js process.env.DSH_CLIENT_VERSION
@@ -176,6 +178,17 @@
     # OAuth server with `ctx.mcpAccounts`.
     - id: mcp-account
       name: '@deepseek-ai/dsh-mcp-account'
+    # Read-only status of the redaction provider, for the Settings page. The
+    # provider itself is mounted by the base profile; this row only republishes
+    # its record over Typert Remote.
+    - id: veil-controller
+      name: '@deepseek-ai/dsh-api-veil-controller'
+
+    # Publishing a local skill into the department skill repository. The provider
+    # is mounted by the base profile; this row republishes its file operations
+    # over Typert Remote so the settings page can offer them.
+    - id: skill-repo-controller
+      name: '@deepseek-ai/dsh-api-skill-repo-controller'
 
     # Workspace commands and reconnect-safe projection over Typert Remote.
     - id: workspace-controller
@@ -409,6 +422,17 @@
     - id: ui-connector-account
       name: '@deepseek-ai/dsh-client-ui-connector-account'
 
+    # Read-only redaction status tab in the same section: the term-list revision
+    # the provider loaded, its compiled rule counts, and this process's
+    # replacement counter.
+    - id: ui-settings-veil
+      name: '@deepseek-ai/dsh-client-ui-settings-veil'
+
+    # Skill publishing tab in the same section: one row per skill this machine
+    # holds, and the button that sends it to the department repository.
+    - id: ui-settings-skills
+      name: '@deepseek-ai/dsh-client-ui-settings-skills'
+
     - id: ui-conversation
       name: '@deepseek-ai/dsh-client-ui-conversation'
 
@@ -554,6 +578,7 @@
 
     - id: ui-settings-session-log
       name: '@deepseek-ai/dsh-client-ui-settings-session-log'
+      disabled: true
 
     # DeepSeek chat import: the owner-only upload route and the General
     # settings row that opens the import dialog. An archive is staged in the

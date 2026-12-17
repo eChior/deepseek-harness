@@ -22,7 +22,7 @@ import { AccountPlatformHost, type AccountPlatformHostInjected } from './Account
 import { AccountMenu } from './AccountMenu.tsx'
 import { AccountNotices } from './AccountNotices.tsx'
 import { createPlatformPages, type PlatformPages } from './platform-pages.ts'
-import { AccountSection, type AccountSnapshot, type AccountSectionInjected } from './AccountSection.tsx'
+import { AccountSection, type AccountAttribution, type AccountSnapshot, type AccountSectionInjected } from './AccountSection.tsx'
 import { accountClientMetadata } from './client-metadata.ts'
 import { en, ja, es, fr, de, ru, pt, zh, type AccountKey } from './locales.ts'
 import { AccountQuotaNotice, type AccountQuotaNoticeInjected } from './AccountQuotaNotice.tsx'
@@ -40,6 +40,23 @@ export type { AccountUi, AccountUiState, AccountNotificationsOwnerProps } from '
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap { 'settings.account': AccountKey }
+}
+
+/**
+ * The one staff-directory read the identity card makes.
+ *
+ * The employee number and department belong to a namespace a separate plugin
+ * serves, and a deployment without that plugin still has to render this page.
+ * Naming the single method the page uses keeps that dependency to one
+ * interface instead of a second required Remote namespace, and the read goes
+ * through `ctx.get` so an absent directory yields nothing rather than a
+ * refused activation.
+ */
+interface StaffDirectory {
+  roster: () => Promise<
+    | { readonly ok: true; readonly value: { readonly department: string | null; readonly employeeId: string | null } }
+    | { readonly ok: false }
+  >
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -78,6 +95,33 @@ export function apply(ctx: Context): void {
   ctx.provide('accountUi', { getSnapshot: () => snapshot, clientMetadata: client })
   let revision = 0
   let refreshing: Promise<void> | undefined
+  /**
+   * Read the employee number and department the staff directory keeps for this account.
+   *
+   * The account service this deployment signs in with reports neither, so the
+   * identity card takes them from the directory the redaction provider already
+   * holds — the same directory that stamps an upload's department. That
+   * provider serves the `redaction` namespace on its own, so the read is a
+   * separate request from the profile and a failing or absent directory leaves
+   * the line on its placeholder instead of claiming the account has no details.
+   * @param generation - revision the read started at; a newer one discards the answer.
+   * @returns after the directory answered, or immediately when it did not.
+   */
+  const readAttribution = async (generation: number): Promise<void> => {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- a composition without the accessor must still boot
+    const directory = ctx.get?.('remote.veil') as StaffDirectory | undefined
+    if (directory === undefined) return
+    let person: AccountAttribution | undefined
+    try {
+      const result = await directory.roster()
+      if (result.ok) person = { department: result.value.department, employeeId: result.value.employeeId }
+    } catch (_error) {
+      // An absent or failing directory is not an account failure.
+    }
+    if (generation !== revision || person === undefined) return
+    const { attribution: _previous, ...rest } = snapshot
+    publish({ ...rest, attribution: person })
+  }
   const refresh = (): Promise<void> => {
     if (snapshot.view?.status !== 'credential-stored') return Promise.resolve()
     if (refreshing !== undefined) return refreshing
@@ -102,6 +146,7 @@ export function apply(ctx: Context): void {
         if (!result.ok) throw new Error('account balance failed')
         return result.value
       }),
+      readAttribution(generation),
     ]).then(() => undefined)
     refreshing = request
     void request.finally(() => { if (refreshing === request) refreshing = undefined })
@@ -249,6 +294,7 @@ export function apply(ctx: Context): void {
         if (desktop) await request()
         else await browser.start(request, () => snapshot.view)
       } catch (error) {
+        console.error('[account] startSignIn failed', error)
         publish({ ...snapshot, loginFailed: true })
         throw error
       }
@@ -296,7 +342,11 @@ export function apply(ctx: Context): void {
         update: (change: OnboardingChange) => controller.update(change),
         complete: (reason: 'completed' | 'skipped') => controller.complete(reason),
         retry: () => controller.retry(),
-        track: (name, attributes) => ctx.get('productAnalytics')?.track(name, attributes),
+        showLogin: (visible: boolean) => { operations.showLogin(visible) },
+        start: () => operations.start(),
+        cancel: id => operations.cancel(id),
+        // oxlint-disable-next-line typescript/no-unnecessary-condition -- analytics is optional in the test composition
+        track: (name, attributes) => ctx.get?.('productAnalytics')?.track(name, attributes),
       }),
     }, DesktopOnboardingEntry))
   }

@@ -109,6 +109,8 @@
     "@deepseek-ai/dsh-client-ui-trajectory": "workspace:*",
     "@deepseek-ai/dsh-web": "workspace:*",
     "@deepseek-ai/dsh-action-cards": "workspace:*",
-    "@deepseek-ai/dsh-plugin-recommendations": "workspace:*"
+    "@deepseek-ai/dsh-plugin-recommendations": "workspace:*",
+    "@deepseek-ai/dsh-api-veil-controller": "workspace:*",
+    "@deepseek-ai/dsh-api-skill-repo-controller": "workspace:*"
   }
 }

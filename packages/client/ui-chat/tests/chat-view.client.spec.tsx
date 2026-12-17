@@ -585,6 +585,8 @@ function makeHarness(
     useInteractionIds: bindSnapshotSelector(createSnapshotStore<readonly string[]>([])),
     dispatchInteraction: () => null,
     usePresentation: bindSnapshotSelector(derivePresentationPolicy(transcriptView, collapseTiming, foldedReplies)),
+    useUserPlaceholders: bindSnapshotSelector(createSnapshotStore<ReadonlyMap<string, string> | null>(null)),
+    useRedactionHighlight: bindSnapshotSelector(createSnapshotStore('#d92d20')),
     // The fixture implements the concrete flow dispatch behind the generic slot signature.
     renderSlot: renderSlot as ChatViewSlotProps['renderSlot'],
     SessionProvider: SessionProviderStub,

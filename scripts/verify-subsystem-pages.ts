@@ -18,6 +18,7 @@ export const GROUPS_WITHOUT_SUBSYSTEM_PAGE: Readonly<Record<string, string>> = {
   acp: 'Protocol transport entry point; the server package README owns its interoperability contract.',
   bundle: 'Composition patch carriers whose mounted packages own all runtime contracts.',
   sdk: 'Out-of-process protocol and client packages whose package READMEs own the SDK contracts.',
+  security: 'A text-rewriting provider over the session admission path; its package README owns the term-list format and the placeholder contract.',
   'test-support': 'Repository test harnesses; docs/testing.md owns the testing policy they serve.',
   util: 'Low-level primitives whose business semantics remain with their consuming subsystems.',
 }

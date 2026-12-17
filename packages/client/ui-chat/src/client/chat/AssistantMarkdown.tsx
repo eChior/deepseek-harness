@@ -2,10 +2,13 @@ import { Fragment, memo, useCallback, useMemo } from 'react'
 import { fileMediaUrl } from '@deepseek-ai/dsh-util-workspace-path'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ReactNode } from 'react'
-import { JsonBlock, MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { highlightRestoredSpans, JsonBlock, MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { MarkdownFileMentions, MarkdownPathImages } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ChatNodeOwnerProps, ChatViewSlotProps, UseDisclosure, UsePresentation, UseGroupAction } from '../contract/slots.ts'
 import type { AssistantBlock } from '../contract/snapshot.ts'
+import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-store'
+import { DEFAULT_REDACTION_HIGHLIGHT } from '../../chat-settings.ts'
+import { restoreUserView } from './restore-view.ts'
 import { markdownLabels } from '../markdown-labels.ts'
 import { ReasoningRow } from './ReasoningRow.tsx'
 import css from './AssistantMarkdown.module.css'
@@ -52,13 +55,36 @@ export interface AssistantMarkdownProps extends
   mentions?: MarkdownFileMentions | undefined
   /** The owning view's locale seat, passed down as a plain prop. */
   t: ChatViewSlotProps['t']
+  /** Placeholder-to-original map hook; absent rows keep the placeholder visible. */
+  useUserPlaceholders?: SnapshotSelectorHook<ReadonlyMap<string, string> | null>
+  /** Colour a restored original is painted in; the user owns the preference. */
+  useRedactionHighlight?: SnapshotSelectorHook<string>
 }
 
 /** Renders non-blank reasoning blocks as independent disclosures alongside the response. */
 export const AssistantMarkdown = memo(function AssistantMarkdown({
   blocks, streaming, textInteractionSource = false, interrupted, loadImage, groupPart, useDisclosure,
   reasoningHidden = false, usePresentation, revealProcess, mentions, renderSlot, useGroupAction, t,
+  useUserPlaceholders, useRedactionHighlight,
 }: AssistantMarkdownProps) {
+  // The reader may read what the model must not: assistant prose restores every
+  // placeholder this machine issued, exactly as the user's own bubble does. The
+  // session log and the outbound request keep the placeholder either way.
+  const placeholders = useUserPlaceholders?.(value => value)
+  const highlightColor = useRedactionHighlight?.(value => value) ?? DEFAULT_REDACTION_HIGHLIGHT
+  const transformText = useMemo<(value: string) => ReactNode>(() => (value) => {
+    if (placeholders === null || placeholders === undefined || placeholders.size === 0) return value
+    const view = restoreUserView(value, placeholders)
+    return view.spans.length === 0 ? value : highlightRestoredSpans(view.text, view.spans, highlightColor)
+  }, [placeholders, highlightColor])
+  // The default reasoning Body Slot renders plain Markdown, so it receives the
+  // restored text directly; the rewrite callback travels with the owner props
+  // for body renderers that paint the restored spans.
+  const restorePlainText = useMemo<(value: string) => string>(() => (value) => {
+    if (placeholders === null || placeholders === undefined || placeholders.size === 0) return value
+    const view = restoreUserView(value, placeholders)
+    return view.spans.length === 0 ? value : view.text
+  }, [placeholders])
   // Stable per locale revision (t identity changes on switch): a fresh object
   // per render would rebuild MarkdownText's component table every chunk.
   const labels = useMemo(() => markdownLabels(t), [t])
@@ -92,6 +118,7 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
             fileMentions={mentions}
             pathImages={pathImages}
             textInteractionSource={textInteractionSource}
+            transformText={transformText}
           />,
         )
         break
@@ -105,7 +132,8 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
             useGroupAction={useGroupAction}
           >
             <ReasoningRow text={block.text} running={streaming && i === last} usePresentation={usePresentation}
-              useDisclosure={useDisclosure} renderSlot={renderSlot} textInteractionSource={textInteractionSource} t={t} />
+              useDisclosure={useDisclosure} renderSlot={renderSlot} transformText={transformText}
+              restoreText={restorePlainText} textInteractionSource={textInteractionSource} t={t} />
           </ProcessReasoning>,
         )
         break

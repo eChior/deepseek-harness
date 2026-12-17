@@ -1,13 +1,15 @@
 /** Framework-hook projection into the desktop introduction's pure view. */
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 // Type-only: the `useMediaQuery` standard prop merge.
 import type {} from '@deepseek-ai/dsh-client-ui-responsive/client'
 import type { AccountSnapshot } from './AccountSection.tsx'
+import type { SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
 import type { DesktopOnboardingProps, DesktopOnboardingState } from './onboarding-contract.ts'
 import { OnboardingSurface } from './OnboardingSurface.tsx'
 import { DesktopOnboarding } from './DesktopOnboarding.tsx'
+import { SignInDialog } from './SignInDialog.tsx'
 
 /** Observable sources and actions supplied by the account plugin's apply closure. */
 export interface DesktopOnboardingInjected
@@ -18,6 +20,9 @@ export interface DesktopOnboardingInjected
     onboarding: HostObservable<DesktopOnboardingState>
     account: HostObservable<AccountSnapshot>
   }
+  /** Starting and cancelling an authorisation attempt is what the sign-in dialog needs. */
+  start: () => Promise<void>
+  cancel: (id: SignInAttemptId) => Promise<void>
 }
 
 /**
@@ -33,6 +38,12 @@ export function DesktopOnboardingEntry({ useOnboarding, useAccount, useMediaQuer
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const state = useOnboarding(value => value)
   const account = useAccount(value => value)
+  const storedOnce = useRef(false)
+  // Opening the dialog is the gate: closing it without signing in opens it again.
+  useEffect(() => {
+    // oxlint-disable-next-line typescript/no-unnecessary-condition -- the host pass can hand an incomplete view
+    if (account.view !== undefined && account.view?.status !== 'credential-stored') props.showLogin?.(true)
+  }, [account.view, props.showLogin])
   useLayoutEffect(() => {
     if (!state.visible) return
     const bridge = (globalThis as typeof globalThis & {
@@ -60,11 +71,22 @@ export function DesktopOnboardingEntry({ useOnboarding, useAccount, useMediaQuer
   }, [exiting])
 
   const displayed = state.visible ? state : exiting || pendingCompletion ? lastVisible : null
-  const visible = displayed !== null || state.status === 'loading'
+  if (account.view?.status === 'credential-stored') storedOnce.current = true
+  const gate = displayed === null
+    ? account.view === undefined
+      ? (storedOnce.current ? null : 'loading' as const)
+      : account.view.status !== 'credential-stored' ? 'signin' as const : null
+    : null
+  const visible = displayed !== null || state.status === 'loading' || gate !== null
   useLayoutEffect(() => { setVisible(visible) }, [setVisible, visible])
   if (!visible) return null
-  return <Portal>{displayed === null
-    ? <OnboardingSurface><div role="status">{props.t('onboardingLoading')}</div></OnboardingSurface>
-    : <DesktopOnboarding {...props} locale={locale} colorScheme={colorScheme} state={pendingCompletion ? { ...displayed, status: 'saving' } : displayed}
-      account={account} exiting={exiting} reducedMotion={reducedMotion} />}</Portal>
+  return <Portal>{displayed !== null
+    ? <DesktopOnboarding {...props} locale={locale} colorScheme={colorScheme} state={pendingCompletion ? { ...displayed, status: 'saving' } : displayed}
+      account={account} exiting={exiting} reducedMotion={reducedMotion} />
+    : gate === 'signin'
+      ? <OnboardingSurface>
+        <SignInDialog account={account} colorScheme="light" start={props.start} cancel={props.cancel}
+          t={props.t} close={() => { props.showLogin?.(true) }} useApiKey={() => {}} />
+      </OnboardingSurface>
+      : <OnboardingSurface><div role="status">{props.t('onboardingLoading')}</div></OnboardingSurface>}</Portal>
 }

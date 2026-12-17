@@ -126,6 +126,9 @@
     },
     {
       "path": "../../web/web"
+    },
+    {
+      "path": "../veil-controller"
     }
   ]
 }

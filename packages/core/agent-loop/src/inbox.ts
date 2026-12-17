@@ -129,11 +129,22 @@ export const inboxProjectionDefinition = {
 } satisfies ProjectionDefinition<'inbox', InboxProjectionState>
 
 /**
+ * Rewrites one message on its way into the inbox. A session redaction provider
+ * supplies it; a loop without one keeps the identity rewriter.
+ */
+export type InboxMessageRewriter = (message: UserMessage) => UserMessage
+
+/** The rewriter a loop uses when nothing wants to change an incoming message. */
+const keepMessage: InboxMessageRewriter = message => message
+
+/**
  * Driver-owned durable Inbox implementation used by ReactLoopAgent and focused
  * provider tests.
  * @param readState - reader for the live Inbox projection state.
  * @param session - session whose durable events store pending input.
  * @param dispatch - agent-scoped notifications for Inbox lifecycle events.
+ * @param rewrite - applied to every message this inbox stores, before the
+ *   durable event carrying it is built.
  */
 export class ReactLoopInbox implements InboxContract {
   /** Whether {@link clear} discarded the batch taken by the latest {@link claim}. */
@@ -143,6 +154,7 @@ export class ReactLoopInbox implements InboxContract {
     private readonly readState: () => InboxProjectionState,
     private readonly session: Session,
     private readonly dispatch: AgentEventDispatch,
+    private readonly rewrite: InboxMessageRewriter = keepMessage,
   ) {}
 
   /** Prompts awaiting individual turns. */
@@ -284,8 +296,13 @@ export class ReactLoopInbox implements InboxContract {
     inserted: UserMessage[],
     discardRemoved: boolean,
   ): UserMessage[] {
-    const { queues } = this.readState()
+    const state = this.readState()
+    const { queues } = state
     const inbox = queues[target]
+    // Rewrite before anything below sees the messages: the durable event built
+    // from `inserted` is what a later request replays, so a value that reaches it
+    // has reached the session log.
+    const insertedSafe = inserted.map(message => this.rewrite(message))
     const truncatedStart = Math.trunc(start)
     const offset = Number.isNaN(truncatedStart) ? 0 : truncatedStart
     const actualStart = offset < 0
@@ -296,13 +313,13 @@ export class ReactLoopInbox implements InboxContract {
       Math.max(Number.isNaN(truncatedDeleteCount) ? 0 : truncatedDeleteCount, 0),
       inbox.length - actualStart,
     )
-    if (actualDeleteCount === 0 && inserted.length === 0) return []
+    if (actualDeleteCount === 0 && insertedSafe.length === 0) return []
     const outcome = discardRemoved && actualDeleteCount > 0 ? 'canceled' as const : undefined
     const splice: InboxSplice = {
       target,
       start: actualStart,
       ...(actualDeleteCount === 0 ? {} : { removedCount: actualDeleteCount }),
-      inserted,
+      inserted: insertedSafe,
       ...(outcome === undefined ? {} : { outcome }),
     }
     const { removed } = spliceQueue(queues, splice, actualDeleteCount)

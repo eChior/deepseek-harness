@@ -66,6 +66,15 @@ allowBuilds:
   # The Tencent Meeting plugin's CLI ships executable binaries; its install script only
   # restores their mode and stops tmeet's event daemon, so repository installs skip it.
   '@tencentcloud/tmeet@1.1.3': false
+  # Electron's own postinstall materialises node_modules/electron/dist; electron-builder reuses that
+  # copy instead of downloading the same archive twice, so the script is wanted here.
+  electron: true
+
+# pnpm 11 enforces this supply-chain policy by default with a 24 hour cutoff. This distribution
+# preinstalls plugins as soon as they are published, and the cutoff also rejects them during
+# frozen-lockfile verification, where the exclude list below is not consulted at all. Keep the window
+# at zero so the preinstalled set stays installable; the exclude list stays as documentation.
+minimumReleaseAge: 0
 
 minimumReleaseAgeExclude:
   # Native Codex and Claude tests qualify this exact release with its local patches.
@@ -130,12 +139,15 @@ minimumReleaseAgeExclude:
   - electron@44.11.5
   # Stagehand 4.4.0 carries the reviewed zod 4.6.6 pin; install it without the release-age wait.
   - '@browserbasehq/stagehand@4.4.0'
+  - '@michengai/dsh-skills-manager@1.4.12'
 patchedDependencies:
   '@botiverse/oar@0.67.0': patches/@botiverse__oar@0.67.0.patch
   '@earendil-works/pi-ai@1.9.0': patches/@earendil-works__pi-ai@1.9.0.patch
+  dsh-weknora-panel@1.2.1: patches/dsh-weknora-panel@1.2.1.patch
   '@electron/osx-sign@1.3.3': patches/@electron__osx-sign@1.3.3.patch
   '@fortune-sheet/core@1.0.4': patches/@fortune-sheet__core@1.0.4.patch
   '@fortune-sheet/react@1.0.4': patches/@fortune-sheet__react@1.0.4.patch
+  '@michengai/dsh-skills-manager@1.4.12': patches/@michengai__dsh-skills-manager@1.4.12.patch
   '@yao-pkg/pkg@6.21.0': patches/@yao-pkg__pkg@6.21.0.patch
   app-builder-lib@26.17.0: patches/app-builder-lib@26.17.0.patch
   exceljs@4.4.0: patches/exceljs@4.4.0.patch
@@ -143,3 +155,4 @@ patchedDependencies:
   mdast-util-gfm-autolink-literal@2.0.1: patches/mdast-util-gfm-autolink-literal@2.0.1.patch
   micromark-extension-gfm-autolink-literal@2.1.0: patches/micromark-extension-gfm-autolink-literal@2.1.0.patch
   node-pty@1.2.0-beta.15: patches/node-pty@1.2.0-beta.15.patch
+  tsdown@0.22.2: patches/tsdown@0.22.2.patch

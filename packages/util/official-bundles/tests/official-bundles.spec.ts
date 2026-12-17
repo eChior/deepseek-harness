@@ -44,7 +44,11 @@ describe('Shipped profile templates', () => {
   it('stack each mode bundle on base except the standalone minimal SDK and Computer Use MCP trees, and the preset roster on the SDK app', () => {
     expect(PROFILE_TEMPLATES).toEqual({
       acp: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-acp-app'] },
-      web: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'] },
+      web: { bundles: [
+        '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app',
+        'superpowers-dsh', 'dsh-better-sidebar', 'dsh-notify-me', 'dsh-rewind-plugin', 'dshmarket',
+        'dsh-weknora-panel', '@michengai/dsh-skills-manager', '@michengai/dsh-archive-manager',
+      ] },
       headless: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-headless'] },
       sdk: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-sdk-app'] },
       'sdk-preset': { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-sdk-app', '@deepseek-ai/dsh-sdk-preset'] },

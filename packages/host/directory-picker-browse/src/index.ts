@@ -9,7 +9,8 @@
  * @module @deepseek-ai/dsh-host-directory-picker-browse
  */
 
-import { mkdir, opendir, stat } from 'node:fs/promises'
+import { promises as fsPromises } from 'node:fs'
+import { mkdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, posix, resolve, win32 } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
@@ -238,7 +239,7 @@ export default class BrowseDirectoryPicker extends DirectoryPicker {
       // opendir/read on a network filesystem must not keep a departed
       // caller's scan alive, and an already-aborted request rejects even
       // when the level is empty.
-      const opening = opendir(target)
+      const opening = fsPromises.opendir(target)
       const level = await raceAbort(opening, signal).catch((error: unknown) => {
         // The abandoned open can still mint a handle after the abort won;
         // close it so a departed caller cannot leak a descriptor. (A lost

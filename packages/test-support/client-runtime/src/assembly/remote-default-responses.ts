@@ -41,6 +41,10 @@ export const remoteDefaultResponses: RemoteTable = {
     'web/listProviders': ok({ search: [], fetch: [] }),
     // ui-permission-presets `PermissionCatalogDirectory` on its first read for a connection generation.
     'permissionPresets/catalog': ok({ options: [] }),
+    // ui-settings-account reads the staff directory to attribute the account card.
+    'veil/roster': ok({ ok: true, value: null }),
+    // ui-chat reads the placeholder table to render the user's own view.
+    'veil/entries': ok([]),
     // ui-settings-account refreshes details after a stored-grant snapshot.
     'account/getProfile': ok(null),
     'account/getBalance': ok(null),

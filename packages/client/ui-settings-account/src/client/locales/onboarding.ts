@@ -2,7 +2,7 @@
 export const onboardingZh = {
   onboardingArtworkLocale: 'zh',
   onboardingWelcome: '欢迎使用',
-  onboardingBrand: 'DeepSeek Harness',
+  onboardingBrand: '益办公',
   onboardingIntroduction: 'DeepSeek Harness 会以本地文件夹作为工作区，通过调用各种工具，读写本机文件，完成搜索整理资料、制作文档表格、编写代码、排查问题等各种任务。',
   onboardingStart: '开始设置',
   onboardingCredit: '准备可用额度',
@@ -39,6 +39,9 @@ export const onboardingZh = {
   onboardingSaveFailed: '未能保存设置，请重试。',
   onboardingRetry: '重试',
   onboardingLoading: '正在加载设置…',
+  onboardingSignInRequired: '请先登录益办公，完成后才能进入工作区。',
+  onboardingSignInDescription: '登录后即可开始使用；所有对话与文件都留在内网。',
+  onboardingSignInAction: '登录',
 } as const
 
 /** English first-run copy with the same keys as the Chinese dictionary. */
@@ -82,6 +85,9 @@ export const onboardingEn: Record<keyof typeof onboardingZh, string> = {
   onboardingSaveFailed: 'Could not save settings. Try again.',
   onboardingRetry: 'Retry',
   onboardingLoading: 'Loading settings…',
+  onboardingSignInRequired: 'Sign in to 益办公 before the workspace opens.',
+  onboardingSignInDescription: 'Sign in to start; every conversation and file stays on the intranet.',
+  onboardingSignInAction: 'Sign in',
 }
 
 /** Japanese copy, checked against the English keys. */
@@ -125,6 +131,9 @@ export const onboardingJa = {
   'onboardingSaveFailed': '設定を保存できませんでした。もう一度お試しください。',
   'onboardingRetry': '再試行',
   'onboardingLoading': '設定を読み込んでいます…',
+  onboardingSignInRequired: '益办公にサインインしてからワークスペースを開きます。',
+  onboardingSignInDescription: 'サインインすると、すべての会話とファイルはイントラネット内に保存されます。',
+  onboardingSignInAction: 'サインイン',
 } satisfies Record<keyof typeof onboardingEn, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -168,6 +177,9 @@ export const onboardingEs = {
   onboardingSaveFailed: 'No se pudo guardar la configuración. Intentar otra vez.',
   onboardingRetry: 'Reintentar',
   onboardingLoading: 'Cargando configuración…',
+  onboardingSignInRequired: 'Inicia sesión en 益办公 antes de abrir el espacio de trabajo.',
+  onboardingSignInDescription: 'Inicia sesión para empezar; todas las conversaciones y archivos permanecen en la intranet.',
+  onboardingSignInAction: 'Iniciar sesión',
 } satisfies typeof onboardingEn
 
 /** French dictionary, checked against the English keys. */
@@ -211,6 +223,9 @@ export const onboardingFr = {
   onboardingSaveFailed: "Impossible d'enregistrer les paramètres. Essayer à nouveau.",
   onboardingRetry: 'Réessayer',
   onboardingLoading: 'Chargement des paramètres…',
+  onboardingSignInRequired: 'Connectez-vous à 益办公 avant d\'ouvrir l\'espace de travail.',
+  onboardingSignInDescription: 'Connectez-vous pour commencer ; toutes les conversations et fichiers restent sur l\'intranet.',
+  onboardingSignInAction: 'Se connecter',
 } satisfies typeof onboardingEn
 
 /** German dictionary, checked against the English keys. */
@@ -254,6 +269,9 @@ export const onboardingDe = {
   onboardingSaveFailed: 'Die Einstellungen konnten nicht gespeichert werden. Versuchen Sie es erneut.',
   onboardingRetry: 'Erneut versuchen',
   onboardingLoading: 'Einstellungen werden geladen…',
+  onboardingSignInRequired: 'Melden Sie sich bei 益办公 an, bevor der Arbeitsbereich geöffnet wird.',
+  onboardingSignInDescription: 'Melden Sie sich an, um zu beginnen; alle Unterhaltungen und Dateien bleiben im Intranet.',
+  onboardingSignInAction: 'Anmelden',
 } satisfies typeof onboardingEn
 
 /** Russian dictionary, checked against the English keys. */
@@ -297,6 +315,9 @@ export const onboardingRu = {
   onboardingSaveFailed: 'Не удалось сохранить настройки. Попробуйте еще раз.',
   onboardingRetry: 'Повторить',
   onboardingLoading: 'Загрузка настроек…',
+  onboardingSignInRequired: 'Войдите в 益办公, чтобы открыть рабочее пространство.',
+  onboardingSignInDescription: 'Войдите, чтобы начать; все диалоги и файлы остаются в интрасети.',
+  onboardingSignInAction: 'Войти',
 } satisfies typeof onboardingEn
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -340,4 +361,7 @@ export const onboardingPt = {
   onboardingSaveFailed: 'Não foi possível salvar as configurações. Tente novamente.',
   onboardingRetry: 'Tentar novamente',
   onboardingLoading: 'Carregando configurações…',
+  onboardingSignInRequired: 'Inicie sessão no 益办公 antes de abrir a área de trabalho.',
+  onboardingSignInDescription: 'Inicie sessão para começar; todas as conversas e ficheiros permanecem na intranet.',
+  onboardingSignInAction: 'Iniciar sessão',
 } satisfies typeof onboardingEn

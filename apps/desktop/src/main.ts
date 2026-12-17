@@ -1,5 +1,7 @@
 /** Electron shell: desktop project ownership, custom protocol, windows, and lifecycle. */
 
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { installFileActions } from './file-actions.ts'
 import { configurationFailure, channelSaveFailure, configurationMessage } from './update-configuration.ts'
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
@@ -9,6 +11,11 @@ import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-prod
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
+import { installBundledReader } from './reader.ts'
+import { installKnowledgeBaseConfig } from './weknora.ts'
+import { syncPatchedPlugins } from './plugin-patches.ts'
+import { grantRuntimeRead } from './runtime-access.ts'
 import { fileURLToPath } from 'node:url'
 import {
   app,
@@ -31,6 +38,7 @@ import { resolveDesktopPaths } from './paths.ts'
 import { DesktopProjectManager } from './project-manager.ts'
 import { createDesktopSharedTextures } from './shared-texture/main.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
+import { isPreWindows8, systemVersion, win7HostEnvironment } from './win7-environment.ts'
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
 import { installDesktopFileDrag } from './file-drag.ts'
 import { installDesktopDirectoryPicker } from './directory-picker.ts'
@@ -38,6 +46,7 @@ import { installMicrophonePermissions } from './microphone-permissions.ts'
 import { DesktopBackendController } from './backend-controller.ts'
 import { DESKTOP_IPC, SCHEME, assertDesktopSender, type DesktopUpdateState } from './ipc.ts'
 import { readDeviceInfo } from './device-info.ts'
+import { adoptLinuxLaunchUser, resolveLinuxLaunchUser } from './linux-launch-user.ts'
 import { desktopUpdateReadyConfirmation, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale } from './locale.ts'
 import type { DesktopMessages } from './locale.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
@@ -46,6 +55,16 @@ import { prepareDesktopUpdateWindow } from './update-window.ts'
 import { DesktopCommandManager } from './command-management.ts'
 import { serveWebDocument, forwardWebRequest, removeLegacyHostCookies } from './web-document.ts'
 import { DesktopFatalRecovery } from './fatal-recovery.ts'
+import {
+  bumpFallback,
+  clearFallback,
+  FALLBACK_STABLE_MS,
+  fallbackArguments,
+  readFallback,
+  sandboxDisabled,
+  shouldFallBack,
+  writeFallback,
+} from './sandbox-fallback.ts'
 import { pruneCrashReports, RendererConsoleTail, writeCrashReport, type CrashReportSource } from './crash-report.ts'
 import { OperationJournal } from './operation-journal.ts'
 import { runOperationReportJob, type OperationReportJobResult } from './operation-report-job.ts'
@@ -56,6 +75,7 @@ import { DesktopUpdateJournal } from './update-journal.ts'
 import { DesktopUpdatePreparationError } from './update-error.ts'
 import { DesktopUpdateSchedule, resolveDesktopUpdateScheduleConfig } from './update-schedule.ts'
 import { desktopUpdateErrorSummary, presentDesktopUpdate } from './update-presentation.ts'
+import { resolveReleaseAsset } from './update-source.ts'
 import { desktopErrorState } from './startup-error.ts'
 import { readDesktopLoginShellEnvironment, resolveDesktopLoginShellConfig } from './login-shell-environment.ts'
 import { DesktopMandatoryUpdatePolicy, resolveDesktopPolicyConfig, type DesktopPolicyState } from './mandatory-update-policy.ts'
@@ -72,6 +92,61 @@ import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
+import type { DesktopAccountBackend } from './account-backend.ts'
+
+// A launch that starts as root — a `sudo` invocation of the unpacked build, or a desktop session
+// that logged in as root — would otherwise create the profile, the workspace, and every file an
+// agent writes inside that workspace as root:root. Hand the process to the invoking account first.
+// A session that logged in as root directly has no invoking account, so it keeps running as it is.
+const launchUser = resolveLinuxLaunchUser(process.platform, process.getuid?.(), process.env)
+if (launchUser !== undefined) {
+  const adoption = adoptLinuxLaunchUser(launchUser, process.env)
+  if (adoption.adopted) {
+    console.warn(`desktop: adopted the invoking account ${String(adoption.username)}`)
+  } else {
+    console.warn(`desktop: running as root (${String(adoption.reason)}); created files stay owned by root`)
+  }
+}
+
+// Linux reports app.name as the window class, and the deb's desktop entry pins the same value;
+// matching them is what lets the shell attach the running window to its menu and taskbar icon.
+// Windows and macOS keep the product name.
+if (process.platform === 'linux') app.setName('deepseek-harness')
+
+/**
+ * Read the X resource Kylin and similar desktops use to publish their panel scale. Electron 44 on
+ * X11 ignores it, so a HiDPI laptop panel renders at 1x and every glyph looks cramped.
+ * @returns Declared dots per inch, or undefined when xrdb is unavailable.
+ */
+function readDeclaredXftDpi(): number | undefined {
+  try {
+    const output = execFileSync('xrdb', ['-query'], { encoding: 'utf8', timeout: 2_000, stdio: ['ignore', 'pipe', 'ignore'] })
+    const declared = /^Xft\.dpi:[ \t]*(\d+)/mu.exec(output)?.[1]
+    if (declared === undefined) return undefined
+    const value = Number.parseInt(declared, 10)
+    return Number.isNaN(value) ? undefined : value
+  } catch {
+    return undefined
+  }
+}
+
+// Electron's native Wayland backend dies before the first frame on Kylin V10 SP1 (SIGSEGV, exit
+// 139); the same build starts normally through XWayland, and no upstream flag combination
+// (ozone-platform-hint, WaylandWindowDecorations, disable-gpu-compositing) survives it. Kylin
+// sessions always carry XWayland, so pin the backend to X11 by default and leave an escape hatch:
+// DSH_DESKTOP_OZONE_PLATFORM=wayland (or "auto") overrides it for compositors that do work.
+if (process.platform === 'linux') {
+  app.commandLine.appendSwitch('ozone-platform', process.env.DSH_DESKTOP_OZONE_PLATFORM ?? 'x11')
+  // A 2160x1440 panel declaring Xft.dpi 120 renders cramped at Chromium's own 1.25, so the fork
+  // ships 1.5. DSH_DESKTOP_SCALE_FACTOR overrides it, and panels that declare no scale are left
+  // alone rather than being scaled twice.
+  const declaredDpi = readDeclaredXftDpi()
+  const scaleFactor = process.env.DSH_DESKTOP_SCALE_FACTOR
+    ?? (declaredDpi === undefined || declaredDpi <= 96 ? undefined : '1.5')
+  if (scaleFactor !== undefined) {
+    app.commandLine.appendSwitch('force-device-scale-factor', scaleFactor)
+  }
+}
 
 let focusPrimaryWindow = (): void => {}
 let stopForRecovery = async (): Promise<void> => { await stopOperationReports() }
@@ -99,6 +174,12 @@ function currentDesktopLocale(): ReturnType<typeof resolveDesktopLocale> {
   return resolveDesktopLocale(windowsLanguage ?? app.getLocale())
 }
 /** Quit without the task confirmation; the caller has already decided the application must stop. */
+/**
+ * Kylin and the other Chinese desktops stopped mirroring the menu entry onto the desktop, so the
+ * packaged Linux build writes one itself on first start. `xdg-user-dir` honours a localized
+ * folder name such as 桌面; without the tool the English name is the only guess, and the file is
+ * skipped when that directory does not exist.
+ */
 function quitWithoutConfirmation(): void {
   skipQuitConfirmation = true
   app.quit()
@@ -187,6 +268,91 @@ function reportFatal(error: unknown, source: CrashReportSource): void {
   })
 }
 
+/**
+ * A machine whose Chromium sandbox cannot start crashes the graphics process on
+ * every launch, and the renderer follows it. The second such crash restarts the
+ * application once without the sandbox instead of leaving the user to read the
+ * crash dialog and pass the flag by hand.
+ *
+ * The count lives on disk so it survives the restart it triggers; a launch that
+ * stays up for {@link FALLBACK_STABLE_MS} clears it, so an occasional driver
+ * reset never accumulates into a permanent downgrade. A process already running
+ * without the sandbox never records another crash, which is what stops the two
+ * states from restarting each other.
+ */
+let fallbackClearTimer: ReturnType<typeof setTimeout> | undefined
+if (process.platform === 'win32' || process.platform === 'linux') {
+  app.on('child-process-gone', (_event, details) => {
+    if (details.type !== 'GPU' || details.reason === 'clean-exit' || sandboxDisabled(process.argv)) return
+    let directory: string
+    try {
+      directory = app.getPath('userData')
+    } catch {
+      return
+    }
+    const record = bumpFallback(readFallback(directory), new Date())
+    writeFallback(directory, record)
+    if (!shouldFallBack(record)) return
+    console.warn('Desktop graphics process crashed again; restarting without the sandbox', details)
+    app.relaunch({ args: fallbackArguments(process.argv) })
+    quitWithoutConfirmation()
+  })
+  app.whenReady().then(() => {
+    fallbackClearTimer = setTimeout(() => {
+      try {
+        clearFallback(app.getPath('userData'))
+      } catch {
+        // A profile directory that moved is not a reason to keep the count.
+      }
+    }, FALLBACK_STABLE_MS)
+    fallbackClearTimer.unref()
+  }).catch(() => {
+    // The ready rejection is reported by the startup path that awaits it.
+  })
+  app.on('will-quit', () => {
+    if (fallbackClearTimer !== undefined) clearTimeout(fallbackClearTimer)
+  })
+}
+
+/**
+ * Put the reader that travels with the client where the plugin looks for it.
+ *
+ * The archive is per platform, so one installation unpacks only its own. This
+ * runs beside the window rather than before it: an image cannot be read until
+ * a session exists, and a slow disk must not delay the first paint.
+ */
+app.whenReady().then(async () => {
+  const home = resolveDshHome()
+  const resources = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources')
+  // Nothing in this block is meaningful without the packaged resource tree; skipping it also keeps
+  // test harnesses with a synthetic app path from probing the intranet or logging missing plugins.
+  if (!existsSync(resources)) return
+  await installBundledReader({
+    resources,
+    home,
+    log: (message) => { console.info(message) },
+  })
+  // The knowledge-base plugin ships no configuration of its own, so a fresh
+  // machine is seeded from the packaged settings once; a saved file the user
+  // has already edited is left alone.
+  installKnowledgeBaseConfig({ resources, home, log: (message) => { console.info(message) } })
+  // A profile created by an older build keeps the plugin copies it installed
+  // back then, without this distribution's patches; refresh them from the
+  // packaged installation so the patched behaviour is what actually runs.
+  syncPatchedPlugins({
+    dshRoot: dshInstallRoot(),
+    home,
+    log: (message) => { console.info(message) },
+  })
+  // The sandbox child cannot reach a directory that names only the user, so
+  // both trees it has to start a binary from gain the Everyone read grant.
+  for (const directory of [join(home, 'dsh-runtimes'), join(home, 'redaction', 'ocr')]) {
+    grantRuntimeRead(directory, { log: (message) => { console.warn(message) } })
+  }
+}).catch((error: unknown) => {
+  console.warn('Could not unpack the bundled reader', error)
+})
+
 protocol.registerSchemesAsPrivileged([{
   scheme: SCHEME,
   privileges: {
@@ -207,15 +373,53 @@ interface RuntimeResources {
   readonly dsh: string
 }
 
+/** Whether this build runs on Windows 7, where the Host needs the bundled standalone Node. */
+function legacyWindows(): boolean {
+  return process.platform === 'win32' && isPreWindows8(systemVersion())
+}
+
+/**
+ * The standalone-Node plus unpacked-dsh bundle the Windows 7 Host runs on. Electron's embedded Node
+ * 24.20.0 crashes the Host on the fs.opendir failure path (the diagnostics_channel lifetime bug fixed
+ * in Node 24.21.0); the bundled standalone Node carries that fix but cannot read app.asar, so it is
+ * used only together with the unpacked dsh tree. Both pieces must be present or neither is used.
+ * @returns The interpreter and dsh root, or undefined outside a Windows 7 build that shipped them.
+ */
+function legacyWindowsBundle(): { node: string; dsh: string } | undefined {
+  if (!app.isPackaged || !legacyWindows()) return undefined
+  const node = join(process.resourcesPath, 'runtime', 'primary-runtime', 'dependencies', 'node', 'bin', 'node.exe')
+  const dsh = join(process.resourcesPath, 'app.asar.unpacked', 'dsh')
+  const hostEntry = join(dsh, 'node_modules', '@deepseek-ai', 'dsh-desktop-host', 'lib', 'index.js')
+  return existsSync(node) && existsSync(hostEntry) ? { node, dsh } : undefined
+}
+
+/**
+ * The dsh tree the Host and plugin sync load from.
+ * @returns The unpacked root on Windows 7, otherwise the development project or the in-asar tree.
+ */
+function dshInstallRoot(): string {
+  if (!app.isPackaged) {
+    return process.env.DSH_DESKTOP_DSH_DIR ?? join(app.getAppPath(), '.desktop-build', 'development', 'project')
+  }
+  return legacyWindowsBundle()?.dsh ?? join(app.getAppPath(), 'dsh')
+}
+
+/** Primary-runtime pnpm entry, falling back to the legacy Win7 runtime layout. */
+function packagedPnpmEntry(): string {
+  const primary = join(process.resourcesPath, 'runtime', 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs')
+  const legacy = join(process.resourcesPath, 'runtime', 'pnpm', 'bin', 'pnpm.mjs')
+  // Old Win7 installs carried only the legacy runtime/pnpm tree; everything else uses primary-runtime.
+  return !existsSync(primary) && existsSync(legacy) ? legacy : primary
+}
+
 function runtimeResources(): RuntimeResources {
   const development = !app.isPackaged
-  const node = process.execPath
+  const node = legacyWindowsBundle()?.node ?? process.execPath
   const nodeBin = development ? join(app.getAppPath(), 'scripts', 'node-bin') : join(process.resourcesPath, 'runtime', 'bin')
   const pnpm = (development ? process.env.DSH_DESKTOP_PNPM_ENTRY : undefined)
     ?? (development ? join(app.getAppPath(), 'node_modules', 'pnpm', 'bin', 'pnpm.mjs')
-      : join(process.resourcesPath, 'runtime', 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs'))
-  const dsh = (development ? process.env.DSH_DESKTOP_DSH_DIR : undefined)
-    ?? (development ? join(app.getAppPath(), '.desktop-build', 'development', 'project') : join(app.getAppPath(), 'dsh'))
+      : packagedPnpmEntry())
+  const dsh = dshInstallRoot()
   const nativeRoot = development ? app.getAppPath() : join(process.resourcesPath, 'app.asar.unpacked')
   const frameReceiverPath = join(nativeRoot, 'lib', 'native', `${process.platform}-${process.arch}`, 'frame-forwarding.node')
   return { node, nodeBin, pnpm, dsh, frameReceiverPath }
@@ -265,6 +469,55 @@ function platformLoginUrl(authorizeUrl: string): string {
   return url.href
 }
 
+/**
+ * Sign-in window for deployments that authenticate browser sessions with a
+ * cookie rather than a callback to the Host.
+ *
+ * The page stays ours to run: it opens in a window the application controls,
+ * and we poll that window's session for the cookie the gateway sets once the
+ * employee finishes signing in. No redirect comes back, so the Host learns
+ * about the browser only when the captured session is committed.
+ * @param authorizeUrl - validated sign-in page URL reported by the account provider.
+ * @param backend - native account operations that commit the captured session.
+ * @returns nothing; the window closes itself once the Host accepts the session.
+ */
+function openCookieSignInWindow(authorizeUrl: string, backend: DesktopAccountBackend): void {
+  const url = new URL(authorizeUrl)
+  // Cookies for the sign-in page live one label up: `accounts.example.com` sets
+  // them for `example.com`, which is the domain every later request carries.
+  const domain = url.hostname.split('.').slice(1).join('.')
+  const signIn = new BrowserWindow({
+    width: 520,
+    height: 760,
+    show: true,
+    autoHideMenuBar: true,
+    title: app.name,
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
+  })
+  const cookies = signIn.webContents.session.cookies
+  let committing = false
+  const timer = setInterval(() => {
+    if (committing) return
+    void cookies.get({ domain }).then(async (found) => {
+      if (committing || found.length === 0) return
+      const header = found.map(cookie => `${cookie.name}=${cookie.value}`).join('; ')
+      committing = true
+      try {
+        await backend.acceptExternalSession({ provider: 'rwork', cookie: header })
+        clearInterval(timer)
+        if (!signIn.isDestroyed()) signIn.close()
+      } catch {
+        // An anonymous page already carries device cookies, so a rejected probe
+        // simply means the employee has not finished signing in yet.
+        committing = false
+      }
+      return undefined
+    }).catch(() => undefined)
+  }, 1_000)
+  signIn.on('closed', () => { clearInterval(timer) })
+  void signIn.loadURL(url.href).catch(() => undefined)
+}
+
 function createWindow(preload: string, show = false, primary = false): BrowserWindow {
   const window = new BrowserWindow({
     width: 1280,
@@ -272,6 +525,17 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     minWidth: 520,
     minHeight: 600,
     show,
+    // Linux draws its own caption menus and window controls inside the page
+    // (see refreshApplicationMenu), so the native menu bar is suppressed entirely.
+    ...(process.platform === 'linux' && primary ? { titleBarStyle: 'hidden' as const } : {}),
+    // Linux panels and task switchers read the icon off the window itself. The menu entry having
+    // the right icon is not enough: without this the running app shows the theme's generic
+    // executable glyph, and StartupWMClass only aligns the two once the window carries it too.
+    ...(process.platform === 'linux' ? {
+      icon: nativeImage.createFromPath(app.isPackaged
+        ? join(process.resourcesPath, 'icon.png')
+        : join(app.getAppPath(), 'resources', 'icon.png')),
+    } : {}),
     ...(process.platform === 'win32' && primary ? {
       backgroundColor: chromeFallbackFill(),
       titleBarStyle: 'hidden' as const,
@@ -306,7 +570,7 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     if (['http:', 'https:'].includes(new URL(url).protocol)) void shell.openExternal(url)
     return { action: 'deny' }
   })
-  if (process.platform === 'darwin' || process.platform === 'win32') {
+  if (process.platform === 'darwin' || process.platform === 'win32' || process.platform === 'linux') {
     // Fullscreen hides native window controls; overlays drop their caption clearance.
     const sendFullscreen = (): void => {
       if (!window.isDestroyed()) window.webContents.send(DESKTOP_IPC.windowFullscreen, window.isFullScreen())
@@ -323,6 +587,15 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     }
     nativeTheme.on('updated', updateBackground)
     window.once('closed', () => { nativeTheme.removeListener('updated', updateBackground) })
+  }
+  if (process.platform === 'win32' || process.platform === 'linux') {
+    // Linux caption buttons mirror the window state through this relay.
+    const sendMaximized = (): void => {
+      if (!window.isDestroyed()) window.webContents.send(DESKTOP_IPC.windowMaximized, window.isMaximized())
+    }
+    window.on('maximize', sendMaximized)
+    window.on('unmaximize', sendMaximized)
+    window.webContents.on('did-finish-load', sendMaximized)
   }
   if (process.platform === 'darwin') {
     // Deminiaturize reattaches the NSVisualEffectView material late
@@ -466,6 +739,9 @@ async function main(): Promise<void> {
   const updateOverlays = new DesktopUpdateOverlays()
   const updateDialog = new DesktopUpdateDialog(fileURLToPath(new URL('./preload-update-dialog.cjs', import.meta.url)), () => locale, updateOverlays)
   const isMandatory = (): boolean => mandatoryPolicy?.state.blocking === true
+    // An update that finished downloading cannot be ignored either: the next launch would
+    // run the old build against a release the server already replaced.
+    || (updateState.phase === 'ready' && updateState.version !== undefined)
   const ordinaryMessageBox = async (options: UpdateDialogOptions,
     parent = currentDialogWindow()): Promise<Electron.MessageBoxReturnValue> => {
     const controller = new AbortController()
@@ -548,7 +824,7 @@ async function main(): Promise<void> {
   const backend = new DesktopBackendController((onFailure) => {
     const host = new DesktopHostProcess(resources.node, resources.dsh, activeProject, {
       inspectPort: developmentHostInspectPort(development),
-      environment: { ...hostEnvironment, DSH_CLIENT_VERSION: desktopClientVersion() },
+      environment: { ...win7HostEnvironment(hostEnvironment, process.resourcesPath), DSH_CLIENT_VERSION: desktopClientVersion() },
       primaryRuntime,
       packageManager: resources,
       frameReceiverPath: resources.frameReceiverPath,
@@ -586,7 +862,7 @@ async function main(): Promise<void> {
           const attempt = state.attempt
           if (attempt?.phase === 'waiting-browser' && attempt.authorizeUrl !== undefined && openedAttempt !== attempt.id) {
             openedAttempt = attempt.id
-            void shell.openExternal(platformLoginUrl(attempt.authorizeUrl)).catch(() => undefined)
+            openCookieSignInWindow(attempt.authorizeUrl, accountBackend)
           }
           if ((attempt?.phase === 'failed' || attempt?.phase === 'expired') && returnedAttempt !== attempt.id) {
             returnedAttempt = attempt.id
@@ -753,19 +1029,29 @@ async function main(): Promise<void> {
       const active = await host.updateTasks('inspect')
       const parent = currentDialogWindow()
       if (parent === undefined || !await prepareDesktopUpdateWindow(parent, locale.messages.updateFullscreenTimeout)) return false
-      const ready = desktopUpdateReadyConfirmation(locale.messages, updates.state.version ?? '', process.platform)
+      const ready = desktopUpdateReadyConfirmation(locale.messages, updates.state.version ?? '', process.platform, updates.state.releaseNotes)
       const confirmation: Electron.MessageBoxOptions = {
         type: active ? 'warning' : 'info', title: locale.messages.updateTitle,
         message: active ? locale.messages.updateActiveTasks : ready.message,
         detail: active ? locale.messages.updateActiveTasksDetail : ready.detail,
         buttons: active ? [locale.messages.updateStopTasks, locale.messages.updateLater] : [locale.messages.installAndRestart],
-        defaultId: 1, cancelId: 1,
+        // Closing this dialog must not mean "keep running the old build": the only button
+        // both defaults and cancels into is the one that installs.
+        defaultId: active ? 1 : 0, cancelId: isMandatory() ? 0 : 1,
       }
-      if (isMandatory()) {
-        if (!await mandatoryUI?.confirm(updates.state.version ?? '', active)) return false
+      if (isMandatory() && mandatoryUI !== undefined) {
+        if (!await mandatoryUI.confirm(updates.state.version ?? '', active)) return false
       } else {
-        const result = await updateDialog.show(parent, confirmation)
-        if (result.response !== 0 || isMandatory()) return false
+        // While an update is mandatory the only way out is quitting: closing the box is
+        // the same as choosing to leave, so the old build never keeps running.
+        const forcing = isMandatory()
+        const result = await updateDialog.show(parent, forcing
+          ? { ...confirmation, buttons: [locale.messages.installAndRestart, locale.messages.updateQuit], defaultId: 0, cancelId: 1 }
+          : confirmation)
+        if (result.response !== 0) {
+          if (forcing) app.quit()
+          return false
+        }
       }
       // The update lock rejects new HTTP requests, including analytics intake.
       await track('desktop_upgrade_install_restart_click', {})
@@ -826,7 +1112,7 @@ async function main(): Promise<void> {
     // flow keeps its own taskbar and Dock attention instead.
     if (!isMandatory()) await windowShown()
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- A quit can begin while the show is awaited.
-    if (quitting) return state
+    if (isQuitting()) return state
     return updates.install(version, revision)
   }
   const windowShown = (): Promise<void> => new Promise((resolve) => {
@@ -894,7 +1180,13 @@ async function main(): Promise<void> {
     const requested = new URL(details.url)
     if (requested.host !== target.host || requested.protocol !== (target.protocol === 'https:' ? 'wss:' : 'ws:')) { callback({}); return }
     const headers = Object.fromEntries(Object.entries(details.requestHeaders).map(([name, value]) => [name.toLowerCase(), value]))
-    if (headers.origin !== 'dsh-app://app') { callback({ cancel: true }); return }
+    // Chromium serialises the origin of a non-standard scheme as "null", and a request issued from
+    // an Electron custom protocol can carry no Origin header at all. Cancelling on anything but the
+    // literal page origin therefore killed the renderer's own WebSocket: the stream came up and
+    // ended immediately, over and over, which is what the connection indicator showed. Reject only
+    // an origin that clearly belongs to another site.
+    const origin = headers.origin
+    if (origin !== undefined && origin !== 'null' && origin !== 'dsh-app://app') { callback({ cancel: true }); return }
     callback({ requestHeaders: { ...headers, origin: target.origin, cookie: hostCookie, 'sec-fetch-site': 'same-origin' } })
   })
 
@@ -1039,7 +1331,10 @@ async function main(): Promise<void> {
   })
   ipcMain.handle(DESKTOP_IPC.updatesOpen, async (event) => {
     assertProductSender(event)
-    await openUpdatePrompt()
+    // On Linux only the manual path opens the release page, so a click on the badge must not fall
+    // into the automatic branch and do nothing. Elsewhere a click already means "download this",
+    // and the manual path would insert a confirmation the automatic path never asked for.
+    await openUpdatePrompt(process.platform === 'linux')
   })
 
   let configurationPrompt: Promise<void> | undefined
@@ -1156,6 +1451,19 @@ async function main(): Promise<void> {
           return
         }
         if (state.phase !== 'available' && !(state.phase === 'error' && state.failedOperation === 'download')) return
+        if (process.platform === 'linux') {
+          // electron-builder names an AppImage in the Linux channel metadata, and this lane packages
+          // only a deb, so a packaged download would ask for a file that was never published. The
+          // published deb is opened directly instead of routing the user through the release page.
+          if (!manual) return
+          const result = await ordinaryMessageBox({ title: locale.messages.updateCheckTitle,
+            message: formatDesktopMessage(locale.messages.updateAvailable, { version: state.version ?? '' }),
+            detail: locale.messages.updateOpenPageDetail,
+            buttons: [locale.messages.updateOpenPage], cancelId: 1 })
+          if (result.response !== 0) return
+          await shell.openExternal(await resolveReleaseAsset('.deb'))
+          return
+        }
         if (manual) {
           const result = await ordinaryMessageBox({ title: locale.messages.updateCheckTitle,
             message: formatDesktopMessage(locale.messages.updateAvailable, { version: state.version ?? '' }),
@@ -1244,7 +1552,7 @@ async function main(): Promise<void> {
   const applicationIconPath = development ? join(app.getAppPath(), 'resources', 'icon-windows.png')
     : join(process.resourcesPath, 'icon.png')
   app.setAboutPanelOptions({
-    applicationName: 'DeepSeek Harness',
+    applicationName: locale.messages.aboutProduct,
     applicationVersion: app.getVersion(),
     // The release has no separate build number; omit Electron's bundle version.
     version: '',
@@ -1321,6 +1629,14 @@ async function main(): Promise<void> {
     devToolsF12Shortcut,
   ]
   const refreshApplicationMenu = (): void => {
+    // Linux draws its own caption menus and window controls inside the page,
+    // so the native menu bar is suppressed entirely: top-level `visible: false`
+    // items still render in the GTK menu bar and would leak hidden DevTools
+    // toggles into the caption.
+    if (process.platform === 'linux') {
+      Menu.setApplicationMenu(null)
+      return
+    }
     Menu.setApplicationMenu(Menu.buildFromTemplate(process.platform === 'win32'
       ? windowsDevToolsShortcuts : [{
         label: darwin ? app.name : currentDesktopLocale().messages.application,
@@ -1329,12 +1645,28 @@ async function main(): Promise<void> {
     tray?.relabel()
   }
   refreshApplicationMenu()
-  const trayIconPath = development ? join(app.getAppPath(), 'resources', 'tray-windows.ico') : join(process.resourcesPath, 'tray.ico')
-  if (process.platform === 'win32') {
+  // Windows reads the multi-size ICO; Linux trays (AppIndicator/GTK) want a plain PNG.
+  const trayIconPath = development
+    ? join(app.getAppPath(), 'resources', process.platform === 'linux' ? 'tray.png' : 'tray-windows.ico')
+    : join(process.resourcesPath, process.platform === 'linux' ? 'tray.png' : 'tray.ico')
+  if (process.platform === 'win32' || process.platform === 'linux') {
     // The tray is the way back to a hidden window; without it, relaunching the application still focuses it.
     try {
       tray = new DesktopTray({ iconPath: trayIconPath, locale: currentDesktopLocale,
-        open: () => { focusPrimaryWindow() }, quit: () => { app.quit() } })
+        open: () => { focusPrimaryWindow() }, quit: () => { quitWithoutConfirmation() },
+        // Linux panels report the secondary click instead of opening the menu themselves, so pop
+        // the same entries the Windows tray installs.
+        showContextMenu: () => {
+          const messages = currentDesktopLocale().messages
+          const menu = Menu.buildFromTemplate([
+            { label: messages.openApplication, click: () => { focusPrimaryWindow() } },
+            { type: 'separator' },
+            { label: messages.quitApplication, click: () => { quitWithoutConfirmation() } },
+          ])
+          const owner = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+          if (owner === undefined) menu.popup()
+          else menu.popup({ window: owner })
+        } })
     } catch (error) { console.warn('desktop tray: unavailable', error) }
   }
   const backgroundNotice = process.platform === 'win32'
@@ -1354,7 +1686,7 @@ async function main(): Promise<void> {
     ...(process.platform === 'win32' ? { icon: nativeImage.createFromPath(trayIconPath) } : {}),
   })
 
-  if (process.platform === 'win32') {
+  if (process.platform === 'win32' || process.platform === 'linux') {
     ipcMain.handle(DESKTOP_IPC.windowsMenu, (event, name: unknown, x: unknown, y: unknown) => {
       assertDesktopSender(event, ['app'])
       if (mainWindow === undefined || event.sender !== mainWindow.webContents
@@ -1387,6 +1719,29 @@ async function main(): Promise<void> {
         Menu.buildFromTemplate(items).popup({ window, x: Math.round(x * zoom), y: Math.round(y * zoom), callback: resolve })
       })
     })
+    if (process.platform === 'linux') {
+      // Linux hides native chrome entirely, so the caption buttons drive the
+      // window state directly through these handlers.
+      ipcMain.handle(DESKTOP_IPC.windowMinimize, (event) => {
+        assertDesktopSender(event, ['app'])
+        if (mainWindow === undefined || event.sender !== mainWindow.webContents
+          || event.senderFrame !== mainWindow.webContents.mainFrame) return
+        mainWindow.minimize()
+      })
+      ipcMain.handle(DESKTOP_IPC.windowToggleMaximize, (event) => {
+        assertDesktopSender(event, ['app'])
+        if (mainWindow === undefined || event.sender !== mainWindow.webContents
+          || event.senderFrame !== mainWindow.webContents.mainFrame) return
+        if (mainWindow.isMaximized()) mainWindow.unmaximize()
+        else mainWindow.maximize()
+      })
+      ipcMain.handle(DESKTOP_IPC.windowClose, (event) => {
+        assertDesktopSender(event, ['app'])
+        if (mainWindow === undefined || event.sender !== mainWindow.webContents
+          || event.senderFrame !== mainWindow.webContents.mainFrame) return
+        mainWindow.close()
+      })
+    }
     ipcMain.on(DESKTOP_IPC.windowsAppearance, (event, _language: unknown, color: unknown, symbolColor: unknown) => {
       if (mainWindow === undefined || event.sender !== mainWindow.webContents
         || event.senderFrame !== mainWindow.webContents.mainFrame) return
@@ -1596,12 +1951,16 @@ async function main(): Promise<void> {
     if (!hasVisibleWindows) focusPrimaryWindow()
   })
   app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') app.quit()
+    // Closing the last window is an explicit quit: asking for confirmation with no window on
+    // screen leaves the process alive behind an unseen dialog, and an installer then reports
+    // the application as still running.
+    if (process.platform !== 'darwin') quitWithoutConfirmation()
   })
   if (process.platform !== 'win32') powerMonitor.on('shutdown', () => { sessionEnding = true })
   const finishQuit = (): void => {
     quitting = true
     shuttingDown = true
+    if (fallbackClearTimer !== undefined) clearTimeout(fallbackClearTimer)
     updateJournal?.action('quit-requested')
     quitConfirmation.dispose()
     backgroundNotice?.dispose()
@@ -1633,6 +1992,10 @@ async function main(): Promise<void> {
       mandatoryUI?.dispose()
       // Installation preparation already awaited Platform storage cleanup.
       void platformView.dispose().catch((error: unknown) => { console.error(error) })
+      // A window or a child process that refuses to close keeps this process alive, and the
+      // installer then reports the app as still running and never starts. Nothing is left to
+      // clean up after the handoff above, so the exit is forced when the normal path stalls.
+      setTimeout(() => { app.exit(0) }, 10_000).unref()
       return
     }
     if (quitting) return

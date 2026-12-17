@@ -2,7 +2,7 @@
 
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, globSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { cp } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -82,6 +82,21 @@ export async function downloadRuntimeNpmPackage(artifact: RuntimeNpmArchive, des
 }
 
 /**
+ * Locate the locked Node archive. `DSH_PRIMARY_RUNTIME_NODE_ARCHIVE` names a local build, such as the
+ * Windows 7 Node, used instead of nodejs.org; it must still match the locked digest.
+ * @param filename - Official archive filename, whose top-level directory the local build must reproduce.
+ * @param sha256 - Locked SHA-256 digest.
+ * @param cache - Download cache directory.
+ * @returns Verified local archive path.
+ */
+async function nodeArchive(filename: string, sha256: string, cache: string): Promise<string> {
+  const local = process.env.DSH_PRIMARY_RUNTIME_NODE_ARCHIVE
+  if (local === undefined || local === '') return downloadPrimaryRuntimeAsset(`https://nodejs.org/dist/v${lock.nodeVersion}/${filename}`, sha256, cache)
+  if (createHash('sha256').update(readFileSync(local)).digest('hex') !== sha256) throw new Error(`primary runtime: checksum mismatch for DSH_PRIMARY_RUNTIME_NODE_ARCHIVE=${local}`)
+  return resolve(local)
+}
+
+/**
  * Prepare the locked standalone Node independently of Python and pnpm.
  * @param target - Target interpreter platform.
  * @param destination - Directory receiving bin/node and LICENSE.
@@ -91,7 +106,7 @@ export async function downloadRuntimeNpmPackage(artifact: RuntimeNpmArchive, des
 export async function downloadNodeRuntime(target: PrimaryRuntimeTarget, destination: string, cache: string): Promise<void> {
   const artifact = lock.targets[target]
   const filename = `node-v${lock.nodeVersion}-${artifact.nodeArchive}`
-  const archive = await downloadPrimaryRuntimeAsset(`https://nodejs.org/dist/v${lock.nodeVersion}/${filename}`, artifact.nodeSha256, cache)
+  const archive = await nodeArchive(filename, artifact.nodeSha256, cache)
   const staging = mkdtempSync(join(tmpdir(), 'dsh-node-'))
   try {
     if (target === 'win-x64') await extractZip(archive, { dir: staging })
@@ -110,6 +125,26 @@ async function pythonArchive(target: keyof typeof lock.targets, cache: string): 
   const artifact = lock.targets[target]
   const filename = `cpython-${lock.pythonVersion}+${lock.pythonRelease}-${artifact.pythonTarget}-install_only_stripped.tar.gz`
   return downloadPrimaryRuntimeAsset(`https://github.com/astral-sh/python-build-standalone/releases/download/${lock.pythonRelease}/${encodeURIComponent(filename)}`, artifact.pythonSha256, cache)
+}
+
+/**
+ * Unpack the target's Python into `dependencies/python`. win-x64 uses the PythonVista NuGet build of the
+ * locked CPython release, which also runs on Windows 7 SP1 with KB2533623; other targets use python-build-standalone.
+ * @param target - Runtime target.
+ * @param dependencies - Payload dependencies directory.
+ * @param staging - Scratch directory on the same volume as `dependencies`.
+ * @param cache - Verified archive cache.
+ * @returns Resolves after `dependencies/python` holds the interpreter.
+ */
+async function unpackPython(target: PrimaryRuntimeTarget, dependencies: string, staging: string, cache: string): Promise<void> {
+  if (target !== 'win-x64') {
+    await extractTar({ file: await pythonArchive(target, cache), cwd: dependencies })
+    return
+  }
+  const { url, sha256 } = lock.targets['win-x64'].pythonNupkg
+  const unpacked = join(staging, 'python-nupkg')
+  await extractZip(await downloadPrimaryRuntimeAsset(url, sha256, cache), { dir: unpacked })
+  renameSync(join(unpacked, 'tools'), join(dependencies, 'python'))
 }
 
 /**
@@ -224,7 +259,7 @@ export async function preparePrimaryRuntime(options: PreparePrimaryRuntimeOption
       }
       prunePnpmForeignNativePackages(join(dependencies, 'pnpm'), platform, arch)
     }
-    await extractTar({ file: await pythonArchive(target, paths.downloads), cwd: dependencies })
+    await unpackPython(target, dependencies, staging, paths.downloads)
     const manifest: PrimaryRuntimeManifest = {
       desktopVersion: options.version,
       platform,
@@ -238,6 +273,7 @@ export async function preparePrimaryRuntime(options: PreparePrimaryRuntimeOption
     for (const wheel of [...lock.targets[target].wheels, ...lock.wheels]) {
       await unpackPrimaryRuntimeWheel(await downloadPrimaryRuntimeAsset(wheel.url, wheel.sha256, paths.downloads), entries.pythonPackages)
     }
+    pruneInterpreter(join(dependencies, 'python'))
     prunePrimaryRuntimePythonTests(entries.pythonPackages)
     writeFileSync(join(output, 'runtime.json'), `${JSON.stringify(manifest, undefined, 2)}\n`)
     const destination = join(paths.runtime, 'primary-runtime')
@@ -245,6 +281,29 @@ export async function preparePrimaryRuntime(options: PreparePrimaryRuntimeOption
     await copyPrimaryRuntime(output, destination, manifest)
   } finally {
     rmSync(staging, { recursive: true, force: true })
+  }
+}
+
+/**
+ * Directories a packaged interpreter never loads: the IDE sample code, the bytecode
+ * compiler's test corpus and the Tk data behind tkinter. pip stays, so the smoke check
+ * can still verify the installed distributions against the lock.
+ */
+const UNNEEDED_INTERPRETER_PATHS = [
+  'Lib/ensurepip',
+  'Lib/idlelib',
+  'Lib/lib2to3',
+  'Lib/test',
+  'tcl',
+] as const
+
+/**
+ * Delete the parts of a freshly unpacked interpreter that no shipped script imports.
+ * @param root - Directory holding `python.exe` and `Lib`.
+ */
+function pruneInterpreter(root: string): void {
+  for (const relative of UNNEEDED_INTERPRETER_PATHS) {
+    for (const match of globSync(relative, { cwd: root })) rmSync(join(root, match), { recursive: true, force: true })
   }
 }
 
@@ -271,9 +330,9 @@ export function smokePrimaryRuntime(root: string, environment: NodeJS.ProcessEnv
     if (!lstatSync(join(dirname(entries.python), interpreter)).isFile()) throw new Error('primary runtime: versioned Python must be a regular file')
   }
   const options = { stdio: 'inherit', timeout: 120_000, env: environment } as const
-  execFileSync(entries.python, ['-I', '-B', '-c', 'import decimal, xml.parsers.expat, lzma, uuid, numpy, pandas; assert numpy.arange(4).sum() == 6; assert pandas.DataFrame({"n": [1, 2]}).n.sum() == 3'], options)
+  execFileSync(entries.python, ['-I', '-B', '-c', 'import decimal, xml.parsers.expat, lzma, uuid'], options)
   execFileSync(entries.python, ['-I', '-B', join(import.meta.dirname, 'smoke.py'), JSON.stringify(manifest.pythonPackages),
-    manifest.python], options)
+    manifest.python, join(dirname(root), 'office-skills', 'scripts', 'check_office.py')], options)
   execFileSync(entries.python, ['-I', '-B', '-m', 'pip', 'check'], options)
   if (entries.node !== undefined) execFileSync(entries.node, ['-e', `if (process.versions.node !== ${JSON.stringify(manifest.node)}) process.exit(1)`], options)
   if (entries.pnpm !== undefined && entries.node !== undefined) execFileSync(entries.node, [entries.pnpm, '--version'], options)

@@ -9,24 +9,24 @@ import { unpackPrimaryRuntimeWheel } from './prepare.ts'
 import { prunePrimaryRuntimePythonTests } from './prune-python-tests.ts'
 
 const records = {
-  numpy: `numpy-${lock.pythonPackages.numpy}.dist-info/RECORD`,
-  pandas: `pandas-${lock.pythonPackages.pandas}.dist-info/RECORD`,
+  lxml: `lxml-${lock.pythonPackages.lxml}.dist-info/RECORD`,
+  openpyxl: `openpyxl-${lock.pythonPackages.openpyxl}.dist-info/RECORD`,
 }
 
-it('removes only NumPy/pandas test directories and keeps retained wheel files and RECORD hashes', async () => {
+it('removes only lxml/openpyxl test directories and keeps retained wheel files and RECORD hashes', async () => {
   const root = await mkdtemp(join(tmpdir(), 'primary-python-pruning-'))
   try {
     const removed = [
-      'numpy/tests/test_numpy.py', 'numpy/_core/tests/test_core.py', 'numpy/_core/tests/data/values,small.csv',
-      'numpy/testing/tests/test_utils.py', 'pandas/tests/io/test_excel.py', 'pandas/tests/io/data/workbook.xlsx',
+      'lxml/tests/test_etree.py', 'lxml/etree/tests/test_core.py', 'lxml/etree/tests/data/values,small.csv',
+      'lxml/includes/tests/test_utils.py', 'openpyxl/tests/io/test_excel.py', 'openpyxl/tests/io/data/workbook.xlsx',
     ]
     const retained = [
-      'numpy/__init__.py', 'numpy/_core/_multiarray_tests.so', 'numpy/_core/_multiarray_tests.pyd',
-      'numpy/testing/__init__.py', 'numpy/_core/tests.py', 'numpy/data/values,small.csv',
-      'pandas/__init__.py', 'pandas/testing.py', 'pandas/_testing/__init__.py', 'pandas/_libs/testing.pyd',
-      `numpy-${lock.pythonPackages.numpy}.dist-info/licenses/LICENSE.txt`,
-      `pandas-${lock.pythonPackages.pandas}.dist-info/LICENSE`,
-      'other/tests/test_other.py', 'numpy_extra/tests/test_extra.py',
+      'lxml/__init__.py', 'lxml/etree/etree.so', 'lxml/etree/etree.pyd',
+      'lxml/includes/__init__.py', 'lxml/etree/tests.py', 'lxml/data/values,small.csv',
+      'openpyxl/__init__.py', 'openpyxl/testing.py', 'openpyxl/_testing/__init__.py', 'openpyxl/_libs/testing.pyd',
+      `lxml-${lock.pythonPackages.lxml}.dist-info/licenses/LICENSE.txt`,
+      `openpyxl-${lock.pythonPackages.openpyxl}.dist-info/LICENSE`,
+      'other/tests/test_other.py', 'lxml_extra/tests/test_extra.py',
     ]
     const files = Object.fromEntries([...removed, ...retained].map(path => [path, Buffer.from(`contents of ${path}\n`)]))
     // Quoted paths exercise RECORD's CSV encoding even when a filename contains a comma.
@@ -40,11 +40,11 @@ it('removes only NumPy/pandas test directories and keeps retained wheel files an
     const wheel = Buffer.from(zipSync(files))
     await writeFile(archive, wheel)
     await unpackPrimaryRuntimeWheel(archive, sitePackages)
-    await mkdir(join(sitePackages, 'numpy/empty/tests'), { recursive: true })
+    await mkdir(join(sitePackages, 'lxml/empty/tests'), { recursive: true })
 
     prunePrimaryRuntimePythonTests(sitePackages)
 
-    for (const path of [...removed, 'numpy/tests', 'numpy/empty/tests', 'pandas/tests']) {
+    for (const path of [...removed, 'lxml/tests', 'lxml/empty/tests', 'openpyxl/tests']) {
       await expect(readFile(join(sitePackages, path))).rejects.toMatchObject({ code: 'ENOENT' })
     }
     for (const path of retained) expect(await readFile(join(sitePackages, path))).toEqual(files[path])
@@ -67,14 +67,14 @@ it('removes only NumPy/pandas test directories and keeps retained wheel files an
   }
 })
 
-it.each(['"unterminated,,\n', 'numpy/tests/test_numpy.py,\n', '', ',,\n'])(
+it.each(['"unterminated,,\n', 'lxml/tests/test_etree.py,\n', '', ',,\n'])(
   'rejects malformed installed-file records before deleting that distribution\'s tests: %j', async (record) => {
     const root = await mkdtemp(join(tmpdir(), 'primary-python-record-'))
     try {
-      await mkdir(join(root, `numpy-${lock.pythonPackages.numpy}.dist-info`))
-      await writeFile(join(root, records.numpy), record)
-      await mkdir(join(root, 'numpy/tests'), { recursive: true })
-      const testFile = join(root, 'numpy/tests/test_numpy.py')
+      await mkdir(join(root, `lxml-${lock.pythonPackages.lxml}.dist-info`))
+      await writeFile(join(root, records.lxml), record)
+      await mkdir(join(root, 'lxml/tests'), { recursive: true })
+      const testFile = join(root, 'lxml/tests/test_etree.py')
       await writeFile(testFile, 'test fixture\n')
       expect(() => { prunePrimaryRuntimePythonTests(root) }).toThrow('invalid wheel RECORD')
       expect(await readFile(testFile, 'utf8')).toBe('test fixture\n')

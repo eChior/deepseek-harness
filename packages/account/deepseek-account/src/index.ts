@@ -11,7 +11,7 @@ import Schema from '@deepseek-ai/schemastery'
 import { z } from 'zod'
 import { clientIdentityHeaders } from './client-identity.ts'
 import { mergePlatformCookies, platformClientHeaders, platformWireLocale } from './client-metadata.ts'
-import { type AccountNotification, type AccountNotificationBatch, type AccountNotificationEvent, type AccountNotificationId, type AccountClientMetadata, type ChatHistoryExportAccess, type AccountDetails, type AccountRequestCredential, type AccountUserId, type AccountView, type AccountUpdate, type PlatformSession, type SignInAttemptId, type SignInAttemptView } from './types.ts'
+import { type AccountNotification, type AccountNotificationBatch, type ExternalSessionInput, type AccountNotificationEvent, type AccountNotificationId, type AccountClientMetadata, type ChatHistoryExportAccess, type AccountDetails, type AccountRequestCredential, type AccountUserId, type AccountView, type AccountUpdate, type PlatformSession, type SignInAttemptId, type SignInAttemptView } from './types.ts'
 import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import type { AuthorizationSession } from '@deepseek-ai/dsh-authorization'
 import { profile, readAccountDetail } from './details.ts'
@@ -223,6 +223,23 @@ export class DeepSeekAccount extends TypertRemoteService {
       attempt: record === undefined && attempt?.phase === 'succeeded' ? null : attempt,
       links: { usageUrl: new URL('/usage', this.origin).href, topUpUrl: new URL('/top_up', this.origin).href },
     }
+  }
+
+  /**
+   * Commit a session captured outside the Host, in the provider's own format.
+   *
+   * Providers whose login finishes inside a browser callback never need this
+   * route. It exists for shells that own an identity cookie themselves — a
+   * native window running the deployment's own sign-in page, for instance —
+   * and the default refuses so a provider opts in explicitly instead of
+   * silently ignoring the call.
+   * @param session - provider-defined session payload, opaque to this seam.
+   * @returns state after the session is committed.
+   */
+  @Remote
+  async acceptExternalSession(session: ExternalSessionInput): Promise<AccountView> {
+    void session
+    throw new PlatformAuthError('protocol')
   }
 
   /**

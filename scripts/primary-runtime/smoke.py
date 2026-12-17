@@ -1,8 +1,6 @@
 """Exercise the relocated Office payload with its own isolated interpreter."""
 
-import csv
 import importlib.metadata
-import io
 import json
 from pathlib import Path
 import re
@@ -10,10 +8,6 @@ import subprocess
 import sys
 import tempfile
 
-import numpy
-# NumPy testing helpers require this native extension even without upstream test directories.
-import numpy._core._multiarray_tests
-import pandas
 from docx import Document
 from docx.shared import Inches as DocxInches
 from openpyxl import Workbook, load_workbook
@@ -62,18 +56,6 @@ def main():
     for name, expected in versions.items():
         actual = importlib.metadata.version(name)
         assert actual == expected, (name, actual, expected)
-    assert numpy.arange(4).sum() == 6
-    assert pandas.DataFrame({"n": [1, 2]}).n.sum() == 3
-    numpy.testing.assert_allclose(numpy.arange(4), [0, 1, 2, 3])
-    pandas.testing.assert_frame_equal(pandas.DataFrame({"n": [1, 2]}), pandas.DataFrame({"n": [1, 2]}))
-    for library in (numpy, pandas):
-        root = Path(library.__file__).parent
-        assert not any(path.is_dir() for path in root.rglob("tests")), root
-        distribution = importlib.metadata.distribution(library.__name__)
-        record = distribution.read_text("RECORD")
-        assert record, library.__name__
-        for file, _hash, _size in csv.reader(io.StringIO(record)):
-            assert distribution.locate_file(file).is_file(), file
 
     with tempfile.TemporaryDirectory(prefix="dsh-office-smoke-") as directory:
         root = Path(directory)
@@ -119,7 +101,14 @@ def main():
             assert reopened_workbook.active["A1"].font.bold
         finally:
             reopened_workbook.close()
-        assert pandas.read_excel(root / "workbook.xlsx")["Value"].iloc[0] == 42
+        for file, arguments in [
+            ("document.docx", ["--contains", "Office 文档"]),
+            ("presentation.pptx", ["--contains", "Office 演示", "--count", "1"]),
+            ("workbook.xlsx", ["--contains", "Value", "--count", "1"]),
+        ]:
+            checked = subprocess.run([sys.executable, "-I", "-B", sys.argv[3], str(root / file), *arguments],
+                                     check=False, capture_output=True, text=True, timeout=30)
+            assert checked.returncode == 0 and json.loads(checked.stdout)["verdict"] == "pass", checked.stdout + checked.stderr
     print("Office runtime versions and document round trips passed.")
 
 

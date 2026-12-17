@@ -24,6 +24,9 @@
       "path": "../../core/tools"
     },
     {
+      "path": "../../jobs/jobs"
+    },
+    {
       "path": "../../terminal/terminal"
     },
     {

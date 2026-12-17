@@ -28,6 +28,17 @@
     // not declaration path aliases, keep each package/vendor source compiled
     // under its own tsconfig boundary.
     "paths": {
+      "@deepseek-ai/dsh-api-veil-controller": ["./packages/api/veil-controller/src/index.ts"],
+      "@deepseek-ai/dsh-api-veil-controller/types": ["./packages/api/veil-controller/src/types.ts"],
+      "@deepseek-ai/dsh-client-ui-settings-veil": ["./packages/client/ui-settings-veil/src/index.ts"],
+      "@deepseek-ai/dsh-client-ui-settings-veil/client": ["./packages/client/ui-settings-veil/src/client/index.ts"],
+      "@deepseek-ai/dsh-api-skill-repo-controller": ["./packages/api/skill-repo-controller/src/index.ts"],
+      "@deepseek-ai/dsh-api-skill-repo-controller/types": ["./packages/api/skill-repo-controller/src/types.ts"],
+      "@deepseek-ai/dsh-client-ui-settings-skills": ["./packages/client/ui-settings-skills/src/index.ts"],
+      "@deepseek-ai/dsh-client-ui-settings-skills/client": ["./packages/client/ui-settings-skills/src/client/index.ts"],
+      "@deepseek-ai/dsh-hrzszy-account": ["./packages/credentials/hrzszy-account/src"],
+      "@deepseek-ai/dsh-skill-repo": ["./packages/skill/skill-repo/src"],
+      "@deepseek-ai/dsh-veil": ["./packages/security/veil/src"],
       "@deepseek-ai/dsh-desktop-publisher/*": ["./apps/desktop-publisher/src/*"],
       "@deepseek-ai/dsh-client-script-realm": ["./packages/client/script-realm/src/index.ts"],
       "@deepseek-ai/dsh-client-script-realm/client": ["./packages/client/script-realm/src/client/index.ts"],

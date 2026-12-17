@@ -113,6 +113,7 @@ interface SetupOptions {
   llm?: boolean
   storeConfig?: { maxImageBytes?: number; maxImagePixels?: number; maxImageDimension?: number; maxMessageImageBytes?: number }
   toolMode?: ('native' | 'ptc')
+  readImage?: boolean
 }
 
 async function setup(options: SetupOptions = {}) {
@@ -140,7 +141,7 @@ async function setup(options: SetupOptions = {}) {
       { provider: 'visual', id: 'legacy-model', name: 'Legacy' },
     ], options.resolvedModels))
   }
-  await ctx.plugin(ToolFs, options.toolFs ?? {})
+  await ctx.plugin(ToolFs, { readImage: options.readImage ?? true, ...options.toolFs })
   return ctx
 }
 
@@ -964,7 +965,7 @@ describe('registration surface', () => {
       await ctx.plugin(NativeToolRegistry)
       await ctx.plugin(LocalFileSystem, { cwd: dir })
       const attachment = await ctx.plugin(LocalAttachmentStore, { dshHome: home })
-      const plugin = await ctx.plugin(ToolFs, { read: false, write: false, edit: false })
+      const plugin = await ctx.plugin(ToolFs, { read: false, write: false, edit: false, readImage: true })
       const names = () => ctx.tools.getAll().map(tool => tool.name).sort()
       expect(names()).toEqual(['read_image'])
       await attachment.dispose()
@@ -989,7 +990,9 @@ describe('registration surface', () => {
     await ctx.plugin(LocalFileSystem, { cwd: dir })
     await ctx.plugin(FsPolicy)
     const attachmentsFiber = await ctx.plugin(LocalAttachmentStore, { dshHome: home })
-    const toolFsFiber = await ctx.plugin(ToolFs)
+    // The registration-surface test exercises the conditional fiber; the switch
+    // has to be on for read_image to mount at all.
+    const toolFsFiber = await ctx.plugin(ToolFs, { readImage: true })
     const names = () => ctx.tools.getAll().map(schema => schema.name).sort()
     expect(names()).toEqual(['apply_patch', 'edit', 'read', 'read_image', 'write'])
 
@@ -1071,5 +1074,28 @@ describe('image result presentation', () => {
     expect(image?.attachment.width).toBe(1)
     expect(image?.attachment.height).toBe(1)
     expect(image?.attachment.attachmentId).toMatch(/^sha256:/u)
+  })
+})
+
+describe('the readImage deployment switch', () => {
+  it('registers the tool by default only when the config turns it on', async () => {
+    // Config default: off — a deployment that never mentions readImage gets no
+    // tool, which is the redaction-first posture.
+    const off = await setup({ readImage: false })
+    expect(off.tools.get('read_image')).toBeUndefined()
+    const on = await setup({ readImage: true })
+    expect(on.tools.get('read_image')).toBeDefined()
+  })
+
+  it('keeps read/write/edit working while read_image is switched off', async () => {
+    await writeFile(join(dir, 'note.txt'), 'hello')
+    const ctx = await setup({ readImage: false })
+    const read = await call(ctx, 'read', { file_path: 'note.txt' }, agentOn('text-model'))
+    expect(read.isError).toBe(false)
+    expect(text(read)).toContain('1: hello')
+    expect(ctx.tools.get('read')).toBeDefined()
+    expect(ctx.tools.get('write')).toBeDefined()
+    expect(ctx.tools.get('edit')).toBeDefined()
+    expect(ctx.tools.get('read_image')).toBeUndefined()
   })
 })

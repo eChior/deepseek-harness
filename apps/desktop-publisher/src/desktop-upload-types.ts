@@ -28,7 +28,7 @@ export interface DesktopUploadPlan {
   /** Commit the artifacts were packaged from, absent for a package built before builds recorded it. */
   readonly commit?: string
   /** Whether that checkout carried uncommitted changes. */
-  readonly dirty?: boolean
+  readonly dirty?: boolean | undefined
 }
 
 /** A publication operation targeting exactly one metadata object or installer. */

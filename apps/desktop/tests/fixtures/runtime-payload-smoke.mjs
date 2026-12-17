@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -139,11 +139,43 @@ function checkHtml() {
   assert.match(markdown, /\| x\s+\| 7\s+\|/u)
 }
 
+/** Exercise the legacy pnpm layout shipped by Windows 7 runtime distributions. */
+function checkLegacyPnpm() {
+  const bin = join(resourcesRuntime, 'bin')
+  const pnpm = join(resourcesRuntime, 'pnpm', 'bin', 'pnpm.mjs')
+  writeFileSync(join(scratch, 'package.json'), JSON.stringify({
+    name: 'desktop-node-script-smoke', private: true, scripts: { check: 'node check.cjs' },
+  }))
+  writeFileSync(join(scratch, 'check.cjs'), `
+const assert = require('node:assert/strict')
+assert.equal(process.execPath, ${JSON.stringify(process.execPath)})
+assert.ok(process.versions.electron)
+assert.ok(process.execArgv.includes('--expose-internals'))
+assert.equal(typeof require('internal/modules/esm/loader').getOrInitializeCascadedLoader, 'function')
+console.log('desktop-node-script-ok')
+`)
+  const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) => /^(?:systemroot|windir|comspec)$/iu.test(name)))
+  const systemBin = process.platform === 'win32' ? join(process.env.SystemRoot, 'System32') : '/usr/bin:/bin'
+  const output = execFileSync(process.execPath, ['--expose-internals', pnpm, 'run', 'check'], {
+    cwd: scratch, encoding: 'utf8', timeout: 45_000,
+    env: { ...environment, pnpm_config_verify_deps_before_run: 'false',
+      ELECTRON_RUN_AS_NODE: '1', DSH_DESKTOP_NODE_EXECUTABLE: process.execPath,
+      PATH: `${bin}${delimiter}${systemBin}`, HOME: scratch, USERPROFILE: scratch, TMP: scratch, TEMP: scratch, TMPDIR: scratch },
+  })
+  assert.match(output, /desktop-node-script-ok/u)
+}
+
 try {
   const builtin = requireRuntime('node-addon-require-builtin')
-  assert.equal(typeof builtin.requireBuiltin('internal/modules/esm/loader').getOrInitializeCascadedLoader, 'function')
+  assert.equal(typeof builtin.requireBuiltin, 'function')
+  // Desktop runs this Node with --expose-internals, and DSH then loads internals through the plain require (see
+  // vendor/loader and app-boot's profile resolver). The addon only accepts the Electron builds it has analyzed,
+  // which excludes the Windows 7 build's Electron 44.2.0, so probe the path the runtime actually takes.
+  const requireInternal = process.execArgv.includes('--expose-internals') ? createRequire(import.meta.url) : builtin.requireBuiltin
+  assert.equal(typeof requireInternal('internal/modules/esm/loader').getOrInitializeCascadedLoader, 'function')
   console.error('runtime payload: pnpm')
-  await checkPnpm(resourcesRuntime)
+  if (existsSync(join(resourcesRuntime, 'primary-runtime'))) await checkPnpm(resourcesRuntime)
+  else checkLegacyPnpm()
   console.error('runtime payload: koffi')
   checkKoffi()
   console.error('runtime payload: sharp')

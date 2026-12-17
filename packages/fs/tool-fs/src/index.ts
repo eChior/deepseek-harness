@@ -16,6 +16,7 @@ import { applyWriteTool } from './write.ts'
 import { applyApplyPatchTool } from './apply-patch.ts'
 import { applyEditTool } from './edit.ts'
 import { applyReadImageTool } from './read-image.ts'
+import { applyReadImageTextTool } from './read-image-text.ts'
 import { READ_MAX_BYTES, READ_MAX_LINE_LENGTH } from './read-render.ts'
 import { FsSandboxController } from './sandbox.ts'
 import { CallFileSelection } from './exec-host.ts'
@@ -30,8 +31,6 @@ export const inject = ['tools', 'fs', 'systemPrompt', 'workingDirectory']
 export interface Config {
   /** Register `read` and its guidance. Defaults to true. */
   read?: boolean
-  /** Register `read_image` while an attachment store is mounted. Defaults to true. */
-  readImage?: boolean
   /** Register `write` and its guidance. Defaults to true. */
   write?: boolean
   /** Register `edit` and its guidance. Defaults to true. */
@@ -46,11 +45,23 @@ export interface Config {
   readMaxBytes?: number
   /** Files at or above this size stream instead of loading whole into memory. */
   readStreamMinSize?: number
+  /**
+   * Whether the model gets the `read_image` tool at all. Images the user attaches
+   * still reach the model through the OCR pipeline; this only removes the tool
+   * that would hand raw image pixels to the model. Off by default.
+   */
+  readImage?: boolean
+  /**
+   * Whether the model gets the `read_image_text` tool, which reads the text out
+   * of an image file with this machine's local recognizer. On by default where a
+   * local reader is mounted: it is how a text-only model sees an attached
+   * picture without the pixels ever leaving the machine.
+   */
+  readImageText?: boolean
 }
 
 export const Config: z<Config> = z.object({
   read: z.boolean().default(true),
-  readImage: z.boolean().default(true),
   write: z.boolean().default(true),
   edit: z.boolean().default(true),
   applyPatch: z.boolean(),
@@ -58,6 +69,8 @@ export const Config: z<Config> = z.object({
   readMaxLineLength: z.number().default(READ_MAX_LINE_LENGTH),
   readMaxBytes: z.number().default(READ_MAX_BYTES),
   readStreamMinSize: z.number().default(STREAM_MIN_SIZE),
+  readImage: z.boolean().default(false),
+  readImageText: z.boolean().default(true),
 })
 
 /** Configuration after schemastery applied its defaults; `applyPatch` stays unset until {@link resolveConfig}. */
@@ -98,9 +111,20 @@ export function apply(ctx: Context, config: Config): void {
   // read_image is composition-conditional: without a mounted attachment store
   // the deployment cannot durably commit image bytes, so the tool never
   // registers; the execute body keeps a defensive re-check for direct callers.
+  // Deployments that redact before storage can also switch the tool off for
+  // every composition — the OCR pipeline keeps images readable as text.
   if (resolved.readImage) {
     ctx.inject(['attachments'], (imageCtx) => {
       applyReadImageTool(imageCtx, selection)
+    })
+  }
+  // read_image_text is the text-only counterpart: it exists only while a plugin
+  // that can read images locally is mounted, and it never depends on a model
+  // accepting pixels. `ctx.inject` keeps the registration and the service
+  // lifetime in step, so unmounting the reader unmounts the tool.
+  if (resolved.readImageText) {
+    ctx.inject(['veil'], (readerCtx) => {
+      applyReadImageTextTool(readerCtx, selection)
     })
   }
   // One escalation API shared by the mutating tools: advertisement gating,

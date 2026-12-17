@@ -128,6 +128,8 @@ export interface PiAiAdapterOptions {
   prepareHeaders?: (request: PiAiRequestHeaderContext, headers: Headers) => Headers
   /** Resolve the optional durable attachment service at request time. */
   resolveAttachments?: () => AttachmentStore | undefined
+  /** The signed-in colleague, named on every request so the gateway can count per person. */
+  resolveUser?: () => Promise<string | undefined>
   /** Bridge one attachment reference into the current model-tool execution world. */
   resolveImageAccess?: (attachments: AttachmentStore, ref: ImageAttachmentRef) => ImageAttachmentAccess | undefined
   /**
@@ -264,12 +266,22 @@ function requestHeaderDiagnostic(error: unknown): string {
     : 'the contributing plugin threw a non-Error value; throw an Error with a safe diagnostic'
 }
 
-/** Prepare request-owned headers without allowing contributors to replace attribution. */
+/**
+ * Prepare request-owned headers without allowing contributors to replace attribution.
+ * @param configured - headers the provider profile declares.
+ * @param options - routing metadata for the prepared call.
+ * @param baseURL - resolved provider base URL.
+ * @param prepare - optional waterfall that may adjust request-owned headers.
+ * @param user - the signed-in colleague, sent percent-encoded because a header
+ * value is ASCII while the name is not.
+ * @returns the headers to send on this request.
+ */
 function requestHeaders(
   configured: Readonly<Record<string, string>> | undefined,
   options: GenerateOptions<string>,
   baseURL: string,
   prepare: PiAiAdapterOptions['prepareHeaders'],
+  user: string | undefined,
 ): Record<string, string> {
   try {
     const initial = new Headers()
@@ -284,6 +296,9 @@ function requestHeaders(
     })
     const headers = prepare === undefined ? initial : prepare(request, initial)
     for (const [name, value] of Object.entries(attributionHeaders())) headers.set(name, value)
+    // `x-dsh-user` is how the gateway counts usage per person; the department
+    // arrives on its own as the credential the request is billed to.
+    if (user !== undefined && user !== '') headers.set('x-dsh-user', encodeURIComponent(user))
     return Object.fromEntries(headers)
   } catch (error) {
     throw new LlmError(
@@ -518,6 +533,7 @@ export class PiAiAdapter extends LlmAdapter {
       // The last response decides: pi-ai reports each one, and a call it
       // resends ends on the response to the request it sent last.
       let lastResponse: ProviderResponse | undefined
+      const user = await this.config.resolveUser?.()
       const events = snapshot.models.streamSimple(model, context, {
         ...profileOptions(profile, reasoning, apiKey),
         onResponse: (response) => { lastResponse = response },
@@ -525,7 +541,9 @@ export class PiAiAdapter extends LlmAdapter {
         ...options.maxTokens === undefined ? {} : { maxTokens: options.maxTokens },
         ...options.sessionId === undefined ? {} : { sessionId: String(options.sessionId) },
         signal: watchdog.signal,
-        headers: requestHeaders(profile.headers, options, model.baseUrl, this.config.prepareHeaders),
+        // Profile headers are deployment-owned; attribution names are
+        // Harness-owned and therefore win collisions.
+        headers: requestHeaders(profile.headers, options, model.baseUrl, this.config.prepareHeaders, user),
       })
       const chunks = toStreamChunks(events, model.contextWindow, options.signal, model.id, digest, () => lastResponse)
       const iterator = chunks[Symbol.asyncIterator]()

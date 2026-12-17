@@ -1,4 +1,4 @@
-/** Official DeepSeek Harness occupants: the profile-gated sidebar brand slots and the home whale frame layer. */
+/** Brand occupants: the sidebar brand slots and the home whale frame layer. */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
@@ -10,7 +10,12 @@ import { OfficialBrandMark, OfficialBrandName } from './Brand.tsx'
 export const inject = ['slots', 'theme']
 
 /**
- * Fill official sidebar artwork and frame the blank home with the whale decoration.
+ * Fill the sidebar brand slots as one declaration-aware registration set. The
+ * blank home is framed with this distribution's whale decoration.
+ *
+ * Unlike the upstream package this occupies for, the registration is
+ * unconditional: a locally assembled client should show the distribution's
+ * brand rather than the generic local-build fallback.
  * @param ctx - Client root context.
  */
 export function apply(ctx: ClientContext): void {
@@ -18,7 +23,6 @@ export function apply(ctx: ClientContext): void {
     name: 'conversation.hero.frame',
     id: 'pixel-whale',
   }, PixelWhale))
-  if (process.env.DSH_CLIENT_BUILD_PROFILE !== 'official') return
   ctx.slots.inject('sidebar.brand.mark', () =>
     ctx.slots.inject('sidebar.brand.name', function* () {
       yield ctx.slots.register({ name: 'sidebar.brand.mark' }, OfficialBrandMark)

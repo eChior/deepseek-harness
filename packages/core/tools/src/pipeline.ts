@@ -654,6 +654,7 @@ export class ToolExecutionPipeline {
     return this.markCanonical(exec, {
       ...result,
       ...decision.content !== undefined ? { content: decision.content } : {},
+      ...decision.meta !== undefined ? { meta: decision.meta } : {},
       ...additionalContexts.length > 0 ? { additionalContexts } : {},
     })
   }

@@ -115,6 +115,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'account/startSignIn': 'owner-only', // owner account and sign-in; the served page never reads it
   'account/watch': 'owner-only', // owner account and sign-in; the served page never reads it
   'account/watchExpiry': 'owner-only', // owner account and sign-in; the served page never reads it
+  'account/acceptExternalSession': 'owner-only', // owner account and sign-in; accepts an external provider session, the served page never reads it
   'commands/execute': 'owner-only', // owner executes a slash command
   'job/kill': 'owner-only', // owner background jobs
   'session/create': 'owner-only', // owner creates a Session
@@ -263,6 +264,27 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'subagents/interruptByUser': 'owner-only', // owner subagents
   'subagents/prompt': 'owner-only', // owner subagents
   'subagents/selectModelByUser': 'owner-only', // owner selects a subagent model
+  'skillRepo/skills': 'owner-only', // owner publishes local skills and sees this machine's publish list
+  'skillRepo/entries': 'owner-only', // owner compares this machine's skills with the repository
+  'skillRepo/departments': 'owner-only', // owner lists the repository's department skills
+  'skillRepo/upload': 'owner-only', // owner publishes a local skill under the signed-in account
+  'skillRepo/drop': 'owner-only', // owner deletes its own published skill
+  'veil/status': 'owner-only', // owner session redaction status and counters
+  'veil/entries': 'owner-only', // owner session redaction term entries
+  'veil/departments': 'owner-only', // owner session redaction department lists
+  'veil/roster': 'owner-only', // owner staff directory and signed-in identity for redaction uploads
+  'veil/example': 'owner-only', // owner session redaction example template
+  'veil/uploads': 'owner-only', // owner lists uploaded redaction term lists
+  'veil/upload': 'owner-only', // owner uploads a redaction term list
+  'veil/drop': 'owner-only', // owner removes an uploaded redaction term list
+  'veil/restoreSession': 'owner-only', // owner restores redacted placeholders in a Session
+  'veil/setDepartment': 'owner-only', // owner toggles a redaction department list
+  'veil/setEnabled': 'owner-only', // owner toggles an uploaded redaction term list
+  'veil/setMappings': 'owner-only', // owner switches redaction mappings
+  'veil/setNumberScale': 'owner-only', // owner configures redaction number scaling
+  'veil/setNumberScaleOn': 'owner-only', // owner toggles redaction number scaling
+  'veil/setOcrBackend': 'owner-only', // owner configures the redaction OCR backend
+  'veil/setOcrMode': 'owner-only', // owner configures the redaction OCR mode
 
   // Owner share management stays on the owner's own page; a `share-viewer` Peer is refused first.
   'liveshareShares/audit': 'owner-only',

@@ -36,7 +36,9 @@ describe('THIRD_PARTY_NOTICES.md', () => {
     expect(generated).toContain('It depends on the third-party software listed below.')
     expect(generated).toContain('| [`cross-spawn`](https://github.com/moxystudio/node-cross-spawn) | MIT |')
     expect(generated).not.toContain('https://github.com/git@')
-    expect(generated).toContain(`| [\`numpy\`](https://github.com/numpy/numpy) | ${primaryRuntimeLock.pythonPackages.numpy} | BSD-3-Clause |`)
+    // The shipped runtime carries no numpy: the payload only holds what the Office scripts import.
+    expect(generated).not.toContain('github.com/numpy/numpy')
+    expect(generated).toContain('github.com/lxml/lxml')
     expect(generated).toContain('## LibreOffice conversion kit')
     expect(generated).toContain('Recipients must have access to those corresponding sources and notices.')
     expect(generated.split('## Development-only npm dependencies')[0]).toContain('| [`chrome-devtools-frontend`]')

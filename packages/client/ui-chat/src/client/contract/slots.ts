@@ -1,5 +1,5 @@
 /** Chat-owned Slot declarations and composed component props. */
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session/types'
 import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -93,6 +93,8 @@ export interface ReasoningBodyOwnerProps {
   readonly text: string
   /** Whether the reasoning tail is still streaming. */
   readonly running: boolean
+  /** Optional rewriter that restores redacted values in the reader's own view. */
+  readonly transformText?: ((value: string) => ReactNode) | undefined
 }
 
 /** Session-independent original or derived display input to the Content Factory. */
@@ -103,6 +105,8 @@ export interface ReasoningContentInput {
   readonly running: boolean
   /** Localized Markdown controls, used unchanged when supplied; omission uses Chat's defaults. */
   readonly labels?: MarkdownLabels
+  /** Optional rewriter that restores redacted values in the reader's own view. */
+  readonly transformText?: ((value: string) => ReactNode) | undefined
 }
 
 /** Owner currency of one quota notice offered to the frame-wide chain. */
@@ -226,6 +230,10 @@ export interface ChatNodeInjected {
     groupAction: SlotHookFactory<'conversation.chat.node', UseGroupAction>
     /** Live work-details policy, for renderers whose presentation depends on the mode. */
     presentation: SlotHookFactory<'conversation.chat.node', UsePresentation>
+    /** Placeholder-to-original map served by the redaction provider, or null while unavailable. */
+    userPlaceholders: ObservableSnapshot<ReadonlyMap<string, string> | null>
+    /** Colour the user picked for a restored original, so a reader sees what was replaced. */
+    redactionHighlight: ObservableSnapshot<string>
   }
 }
 
@@ -342,6 +350,10 @@ export interface ChatViewInjected {
     interactionIds: ObservableSnapshot<readonly string[]>
     /** Live presentation policy derived from the accepted work-details mode. */
     presentation: ObservableSnapshot<ChatPresentationPolicy>
+    /** Placeholder-to-original map served by the redaction provider, or null while unavailable. */
+    userPlaceholders: ObservableSnapshot<ReadonlyMap<string, string> | null>
+    /** Colour a restored original is painted in. */
+    redactionHighlight: ObservableSnapshot<string>
   }
   keyedHooks: {
     /** Resolve the stable source for one Chat Node key. */

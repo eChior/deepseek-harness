@@ -411,6 +411,7 @@ export const zh = {
   'queue.steer': '插话发送',
   'queue.steer.unavailable': '仅运行中可插话发送',
   'error.sessionInUse': '当前会话已被占用，可能是其他正在运行的 DSH 导致的（如其他 dsh web、桌面端），请退出其他正在运行的 DSH 后重试。',
+  'error.agentBusy': '上一条消息还在处理中，等它结束后再发送。如果一直停在这里，请检查网络或模型的响应。',
   'queue.editFailed': '编辑失败：这条消息可能已经开始发送。',
   'queue.removeFailed': '删除失败：这条消息可能已经开始发送。',
   'queue.steerFailed': '插话发送失败，请重试。',
@@ -836,6 +837,7 @@ export const en = {
   'queue.steer': 'Steer queued message',
   'queue.steer.unavailable': 'Steering is available only while the agent is running',
   'error.sessionInUse': 'This session is already in use, possibly by another running DSH instance (such as dsh web or the desktop app). Quit other running DSH instances and try again.',
+  'error.agentBusy': 'The previous message is still being processed. Wait for it to finish before sending again; if it never finishes, check the network or the model.',
   'queue.editFailed': 'Edit failed: this message may have already started sending.',
   'queue.removeFailed': 'Removal failed: this message may have already started sending.',
   'queue.steerFailed': 'Steering failed. Try again.',
@@ -1276,6 +1278,7 @@ export const ja = {
   'terminal.expandRest': '… 残り{n}行',
   'terminal.sendInput': '(入力を送信)',
   'terminal.session': 'ターミナル {sessionId}',
+  'error.agentBusy': '前のメッセージはまだ処理中です。完了してからもう一度送信してください。停止したままの場合は、ネットワークまたはモデルの応答を確認してください。',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -1700,6 +1703,7 @@ export const es = {
   'detail.schedule.active': 'Habilitado',
   'detail.schedule.paused': 'Pausada',
   'detail.schedule.ended': 'Finalizada',
+  'error.agentBusy': 'El mensaje anterior todavía se está procesando. Espera a que termine antes de volver a enviar; si nunca termina, revisa la red o la respuesta del modelo.',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -2124,6 +2128,7 @@ export const fr = {
   'detail.schedule.active': 'Activé',
   'detail.schedule.paused': 'Suspendue',
   'detail.schedule.ended': 'Terminée',
+  'error.agentBusy': 'Le message précédent est encore en cours de traitement. Attendez qu\'il se termine avant de renvoyer ; s\'il ne se termine jamais, vérifiez le réseau ou la réponse du modèle.',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -2548,6 +2553,7 @@ export const de = {
   'detail.schedule.active': 'Aktiviert',
   'detail.schedule.paused': 'Pausiert',
   'detail.schedule.ended': 'Beendet',
+  'error.agentBusy': 'Die vorherige Nachricht wird noch verarbeitet. Warten Sie, bis sie abgeschlossen ist, bevor Sie erneut senden; wenn sie nie endet, prüfen Sie Netzwerk oder Modellantwort.',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -2972,6 +2978,7 @@ export const ru = {
   'detail.schedule.active': 'Включено',
   'detail.schedule.paused': 'Приостановлена',
   'detail.schedule.ended': 'Завершена',
+  'error.agentBusy': 'Предыдущее сообщение всё ещё обрабатывается. Дождитесь его завершения, прежде чем отправлять снова; если оно никогда не завершается, проверьте сеть или ответ модели.',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -3396,4 +3403,5 @@ export const pt = {
   'detail.schedule.active': 'Habilitado',
   'detail.schedule.paused': 'Pausada',
   'detail.schedule.ended': 'Concluída',
+  'error.agentBusy': 'A mensagem anterior ainda está a ser processada. Aguarde que termine antes de enviar novamente; se nunca terminar, verifique a rede ou a resposta do modelo.',
 } satisfies Record<keyof typeof en, string>
