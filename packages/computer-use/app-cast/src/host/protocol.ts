@@ -1,4 +1,7 @@
-/** Validation of native helper control messages; pixels never enter this protocol. */
+/**
+ * Validation of native helper control messages. Pixels enter this protocol only on Windows 7, where the Computer Use
+ * helper sends JPEG pictures because frame forwarding is unavailable.
+ */
 import { RemoteError, type RemoteErrorDetailsMap } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
 
@@ -7,6 +10,7 @@ export const messageSchema = z.union([
   z.object({ event: z.literal('ready'), protocol: z.literal(1) }),
   z.object({ event: z.literal('ended'), cast: z.string(), reason: z.enum(['window-closed', 'stopped', 'channel-closed', 'error']), message: z.string().optional() }),
   z.object({ event: z.literal('resized'), cast: z.string(), width: z.number().positive(), height: z.number().positive() }),
+  z.object({ event: z.literal('frame'), cast: z.string(), width: z.number().positive(), height: z.number().positive(), data: z.string().min(1) }),
   z.object({ id: z.string(), ok: z.literal(true), result: z.record(z.string(), z.unknown()) }),
   z.object({ id: z.string(), ok: z.literal(false), error: z.object({
     code: z.enum(['permission-denied', 'window-not-found', 'cancelled', 'busy', 'invalid-request', 'native-error']), message: z.string(),

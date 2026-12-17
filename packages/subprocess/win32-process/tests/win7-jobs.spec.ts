@@ -79,7 +79,7 @@ const restricted = { command: 'probe.exe', args: [], cwd: 'C:\\work', token: 70n
 const ordinaryFlags = CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT
 
 describe('Job nesting on Windows 7', () => {
-  it('starts current-token children outside the creator Job and lets their own Job allow breakaway', () => {
+  it('starts current-token children outside the creator Job', () => {
     const { bindings, creationFlags, jobLimits } = api([1])
     expect(spawnCurrentTokenJobProcess(bindings, currentToken)).toEqual({ pid: 1234, process: 60n, job: 50n })
     expect(creationFlags).toEqual([ordinaryFlags | CREATE_BREAKAWAY_FROM_JOB])
@@ -96,7 +96,7 @@ describe('Job nesting on Windows 7', () => {
     const leaving = api([1])
     expect(spawnInheritedJobProcess(leaving.bindings, restricted)).toEqual({ pid: 1234, process: 60n, job: 50n })
     expect(leaving.creationFlags).toEqual([CREATE_SUSPENDED | CREATE_BREAKAWAY_FROM_JOB])
-    expect(leaving.jobLimits).toEqual([JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE])
+    expect(leaving.jobLimits).toEqual([JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK])
 
     const staying = api([0, 1])
     expect(spawnInheritedJobProcess(staying.bindings, restricted)).toEqual({ pid: 1234, process: 60n, job: 50n })

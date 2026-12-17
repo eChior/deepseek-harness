@@ -24,6 +24,7 @@ export const PROFILE_TEMPLATES: Record<string, ProfileTemplate> = {
       'dsh-weknora-panel',
       '@michengai/dsh-skills-manager',
       '@michengai/dsh-archive-manager',
+      'dsh-workspace-explorer',
     ],
   },
   headless: {

@@ -48,6 +48,7 @@ describe('Shipped profile templates', () => {
         '@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app',
         'superpowers-dsh', 'dsh-better-sidebar', 'dsh-notify-me', 'dsh-rewind-plugin', 'dshmarket',
         'dsh-weknora-panel', '@michengai/dsh-skills-manager', '@michengai/dsh-archive-manager',
+        'dsh-workspace-explorer',
       ] },
       headless: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-headless'] },
       sdk: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-sdk-app'] },

@@ -25,6 +25,7 @@ import { ApplicationIcon, AppResult, NativeScreenshotResult, Request, SystemInpu
 import { CuaConfigFields, type CuaScreenshotTargetConfig, type CuaStandaloneRunCodeConfig } from './config.ts'
 import { fixedScreenshotTarget, installCuaTools } from './tool-registration.ts'
 import { CuaCoordinates } from './coordinates.ts'
+import { enabledByDefault } from './default-enabled.ts'
 import { observeNativeWindows } from './native-observation.ts'
 import { ToolArgsError, ToolContextUnavailableError, type ToolDefinition, type ToolExecution } from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-subprocess'
@@ -634,7 +635,8 @@ export interface Config {
 }
 /** Expose the switches through the standard profile configuration form. */
 export const Config = Schema.object({
-  enabled: Schema.boolean().default(true).volatile(),
+  // [win7] Off on Windows 7 without .NET Framework 4.8 (see default-enabled.ts).
+  enabled: Schema.boolean().default(enabledByDefault()).volatile(),
   blockSystemInput: Schema.boolean().default(true).volatile(),
   blockPreview: Schema.boolean().default(false).volatile(),
   blockAnimations: Schema.boolean().default(false).volatile(),

@@ -1,4 +1,4 @@
-/** Desktop capture helper and its GPU receive channels. */
+/** Desktop capture helper and its GPU receive channels, or on Windows 7 the pictures it sends. */
 import { existsSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
@@ -9,12 +9,15 @@ import { startCompanion } from './companion.ts'
 import { AppCastError, failureOf } from './failure.ts'
 import { Helper, type HelperProcess } from './helper.ts'
 import { HelperError, startResultSchema } from './protocol.ts'
+import { PICTURE_FRAME_RATE, PICTURE_MAX_LINE_BYTES, windows7 } from './windows7.ts'
 import type { Config } from '../config.ts'
-import type { AppCastId, AppCastMedia, AppCastWindow } from '../types.ts'
+import type { AppCastId, AppCastMedia, AppCastPicture, AppCastWindow } from '../types.ts'
 
 interface Display {
   ready(media: AppCastMedia, window: Omit<AppCastWindow, 'appName'>): void
   resize(width: number, height: number): void
+  /** A new picture of a capture that streams pictures. */
+  picture(picture: AppCastPicture): void
   ended(): void
 }
 
@@ -35,13 +38,16 @@ export class DesktopCapture {
    * @param ctx Host owning the helper.
    * @param config Capture limits and timeouts.
    * @param packageRoot Package directory that holds `native/bin`.
+   * @param pictures Whether captures send pictures through the Computer Use companion instead of GPU frames.
    */
-  constructor(private readonly ctx: Context, private readonly config: Config, private readonly packageRoot: string) {}
+  constructor(private readonly ctx: Context, private readonly config: Config, private readonly packageRoot: string,
+    private readonly pictures = windows7) {}
 
-  /** Require the GPU transport before a viewer observes window accesses.
+  /** Require the GPU transport before a viewer observes window accesses; pictures need none.
    * @returns Completion after checking Desktop support.
    */
   async check(): Promise<void> {
+    if (this.pictures) return
     const frames = this.ctx.get('frameForwarding')
     if (!frames || !(await frames.capabilities()).supported) {
       throw new AppCastError('capture-unavailable', 'Application casting requires Desktop GPU frame forwarding.')
@@ -93,16 +99,18 @@ export class DesktopCapture {
   }
 
   private async stream(id: AppCastId, windowId: string, signal: AbortSignal, display: Display): Promise<void> {
-    const frames = this.ctx.get('frameForwarding')
-    if (!frames) throw new AppCastError('capture-unavailable', 'Desktop frame forwarding was unloaded.')
+    const frames = this.pictures ? undefined : this.ctx.get('frameForwarding')
+    if (!this.pictures && !frames) throw new AppCastError('capture-unavailable', 'Desktop frame forwarding was unloaded.')
     const helper = await this.availableHelper()
-    const channel = await frames.channel()
+    const channel = await frames?.channel()
     const ended = Promise.withResolvers<void>()
     let deliveryError: Error | undefined
     let closingChannel: Promise<void> | undefined
     const stop = (): void => {
-      closingChannel ??= frames.close(channel.rx)
-      void closingChannel.catch((error: unknown) => { this.ctx.logger.warn(error) })
+      if (frames && channel) {
+        closingChannel ??= frames.close(channel.rx)
+        void closingChannel.catch((error: unknown) => { this.ctx.logger.warn(error) })
+      }
       ended.resolve()
     }
     signal.addEventListener('abort', stop, { once: true })
@@ -110,12 +118,13 @@ export class DesktopCapture {
     try {
       if (signal.aborted) return
       this.producers.set(id, { helper, display, fail: (error) => { deliveryError = failureOf(error); stop() } })
-      const started = startResultSchema.safeParse(await helper.request({ op: 'start', cast: id, tx: channel.tx, windowId,
-        frameRate: this.config.frameRate, resizeSettleMs: this.config.resizeSettleMs, connectTimeoutMs: this.config.connectTimeoutMs }))
+      const started = startResultSchema.safeParse(await helper.request({ op: 'start', cast: id, ...channel ? { tx: channel.tx } : {},
+        windowId, frameRate: channel ? this.config.frameRate : Math.min(this.config.frameRate, PICTURE_FRAME_RATE),
+        resizeSettleMs: this.config.resizeSettleMs, connectTimeoutMs: this.config.connectTimeoutMs }))
       if (!started.success) throw new AppCastError('capture-failed', 'Application capture helper returned invalid window metadata.')
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- The capture can end while the native start is pending.
       if (!signal.aborted && !deliveryError) {
-        display.ready({ rx: channel.rx }, started.data)
+        display.ready(channel ? { rx: channel.rx } : { pictures: id }, started.data)
         await ended.promise
       }
       if (deliveryError) throw deliveryError
@@ -156,6 +165,7 @@ export class DesktopCapture {
       const producer = this.producers.get(event.cast as AppCastId)
       if (!producer || producer.helper !== helper) return
       if (event.event === 'resized') producer.display.resize(event.width, event.height)
+      else if (event.event === 'frame') producer.display.picture({ jpeg: event.data, width: event.width, height: event.height })
       else if (event.reason === 'error') producer.fail(new HelperError('native-error', event.message ?? 'Application capture failed.'))
       else if (event.reason !== 'stopped') producer.display.ended()
     }, () => {
@@ -164,7 +174,7 @@ export class DesktopCapture {
         /* v8 ignore else -- run() registers producers on a replacement only after this helper's close, which reports its exit. */
         if (producer.helper === helper) producer.fail(new HelperError('native-error', 'The application capture helper exited.'))
       }
-    })
+    }, this.pictures ? PICTURE_MAX_LINE_BYTES : undefined)
     this.helper = helper
     return helper
   }
@@ -176,6 +186,8 @@ export class DesktopCapture {
   private start(): HelperProcess {
     const launcher = this.ctx.get('cuaCompanionLauncher')
     if (launcher) return startCompanion(launcher)
+    // The bundled helper cannot load on Windows 7; only the Computer Use provider's companion captures there.
+    if (this.pictures) throw new AppCastError('capture-unavailable', 'Previews on Windows 7 need the Computer Use provider.')
     const suffix = process.platform === 'win32' ? '.exe' : ''
     // A packaged Desktop loads this module from app.asar, while the helper it spawns is unpacked beside it.
     const path = resolve(this.packageRoot, 'native/bin', `${process.platform}-${process.arch}`, 'dsh-app-cast-helper' + suffix)

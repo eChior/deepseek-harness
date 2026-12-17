@@ -341,10 +341,9 @@ export function waitForProcessExit(api: Win32ProcessBindings, process: NativePtr
 /**
  * Windows before 8 (NT 6.2) cannot nest Jobs: a child created inside a Job that does not release children
  * silently inherits it and then fails its own Job assignment with ERROR_ACCESS_DENIED. There, every child asks
- * to leave its creator's Job with CREATE_BREAKAWAY_FROM_JOB, and current-token Jobs allow that breakaway for
- * their own descendants. The creator's Job need not be ours: Windows 7's Program Compatibility Assistant keeps
- * an installer's whole process tree, including the app its finish page starts, in a Job that allows only
- * explicit breakaway.
+ * to leave its creator's Job with CREATE_BREAKAWAY_FROM_JOB, which our own Jobs allow. The creator's Job need
+ * not be ours: Windows 7's Program Compatibility Assistant keeps an installer's whole process tree, including
+ * the app its finish page starts, in a Job that allows only explicit breakaway.
  */
 const NESTED_JOBS = (() => {
   const [major = 0, minor = 0] = release().split('.').map(Number)
@@ -366,12 +365,12 @@ function createOutsideCreatorJob(api: Win32ProcessBindings, create: (extraFlags:
   return create(0)
 }
 
-function createKillOnCloseJob(api: Win32ProcessBindings, extraLimitFlags = 0): NativePtr {
+function createKillOnCloseJob(api: Win32ProcessBindings): NativePtr {
   const job = api.createJobObjectW(null, null)
   if (isNullPtr(job)) throwLastError(api, 'CreateJobObjectW')
   const information = Buffer.alloc(abi.JOBOBJECT_EXTENDED_LIMIT_SIZE)
   information.writeUInt32LE(
-    abi.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | abi.JOB_OBJECT_LIMIT_BREAKAWAY_OK | extraLimitFlags,
+    abi.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | abi.JOB_OBJECT_LIMIT_BREAKAWAY_OK,
     abi.JOBOBJECT_EXTENDED_LIMIT_FLAGS_OFFSET,
   )
   if (api.setInformationJobObject(
@@ -447,9 +446,8 @@ function spawnJobProcess(
   resolveStdio: () => ProcessStandardHandles,
   createName: 'CreateProcessAsUserW' | 'CreateProcessW',
   create: (startupInfo: NativePtr, processInfo: NativePtr, extraFlags: number) => number,
-  extraJobLimitFlags = 0,
 ): SpawnedJobProcess {
-  const job = createKillOnCloseJob(api, extraJobLimitFlags)
+  const job = createKillOnCloseJob(api)
   const enabled: NativePtr[] = []
   let startupInfo: NativePtr | undefined
   let processInfo: NativePtr | undefined
@@ -600,7 +598,7 @@ export function spawnCurrentTokenJobProcess(
       options.cwd,
       startupInfo,
       processInfo,
-    ), NESTED_JOBS ? 0 : abi.JOB_OBJECT_LIMIT_BREAKAWAY_OK)
+    ))
 }
 
 /**

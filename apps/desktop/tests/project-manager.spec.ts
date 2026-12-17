@@ -92,6 +92,7 @@ describe('desktop external plugin profile', () => {
     expect(updated.dsh.profile.bundles).toEqual([
       '@deepseek-ai/dsh-base',
       '@deepseek-ai/dsh-web-app',
+      '@deepseek-ai/dsh-desktop-host',
       'superpowers-dsh',
       'dsh-better-sidebar',
       'dsh-notify-me',
@@ -100,6 +101,7 @@ describe('desktop external plugin profile', () => {
       'dsh-weknora-panel',
       '@michengai/dsh-skills-manager',
       '@michengai/dsh-archive-manager',
+      'dsh-workspace-explorer',
     ])
   })
   it('leaves a profile that already names every shipped bundle untouched', async () => {

@@ -176,7 +176,7 @@ jobs:
           New-Item -ItemType Directory -Force $root | Out-Null
           $installer = Join-Path $root 'win7.exe'
           Invoke-WebRequest -Headers @{ 'User-Agent' = 'dsh-win7' } -OutFile $installer `
-            -Uri 'https://github.com/factfinding/dsh-win7/releases/download/dsh-v0.2.0-rc.2-win7.1/deepseek-harness-0.2.0-rc.2-win7-x64-unsigned.exe'
+            -Uri 'https://github.com/factfinding/dsh-win7/releases/download/dsh-v0.3.0-rc.3-win7.1/deepseek-harness-0.3.0-rc.3-win7-x64-unsigned.exe'
           $target = Join-Path $root 'pkg'
           $process = Start-Process -FilePath $installer -ArgumentList '/S', "/D=$target" -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "the Windows 7 package exited $($process.ExitCode)" }
@@ -189,12 +189,6 @@ jobs:
           # packaging checks see two applications and a stray unpacked tree.
           New-Item -ItemType Directory -Path $electron -Force | Out-Null
           Copy-Item -Path (Join-Path $target 'DeepSeek Harness.exe') -Destination (Join-Path $electron 'electron.exe')
-          # Node 24.20.0's diagnostics_channel::Channel::Get writes through a NULL BaseObjectPtr
-          # (0xC0000005 at exe+0x4AD3DF). Upstream fixed the lifetime only in 24.21.0
-          # (nodejs/node#65158), which no Windows 7 Electron carries, so guard the two writes
-          # in the binary itself. The script verifies the exact bytes and refuses a foreign exe.
-          & (Join-Path $env:GITHUB_WORKSPACE 'apps\desktop\scripts\win7\patch-diagnostics-channel.ps1') `
-            -File (Join-Path $electron 'electron.exe')
           foreach ($pattern in @('*.dll', '*.pak', '*.bin', '*.dat', '*.json', '*.html')) {
             Get-ChildItem -Path $target -Filter $pattern -File | Copy-Item -Destination $electron
           }

@@ -11,6 +11,8 @@ import { windowsGuidance } from './guidance.ts'
 import { InputGapConfig } from './input-gap.ts'
 import { watchWindowActivity } from './recent-activity.ts'
 import { windowsHost, prepareWsl, retainWslHelper } from './windows-host.ts'
+import { createWindows7CompanionLauncher } from './app-cast-companion.ts'
+import { windows7 } from './windows7.ts'
 
 const CAPABILITIES: CuaStartupCapabilities = {
   platform: 'windows',
@@ -109,4 +111,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     disposeNative: () => runtime.dispose(), heldInputState: true,
     permissionParameters: (_method, permission) => ({ permission }),
   })
+  // Windows 7 lacks what the app-cast helper captures with; this helper serves its previews instead.
+  if (windows7) {
+    const companions = createWindows7CompanionLauncher(ctx, helperPath, config.graceMs, ctx.logger)
+    ctx.provide('cuaCompanionLauncher', companions)
+    ctx.effect(() => () => companions.dispose(), 'cua-windows.companions')
+  }
 }
