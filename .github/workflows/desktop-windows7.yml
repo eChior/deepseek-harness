@@ -14,7 +14,7 @@ on:
   # (shell, packages, and lockfile) so a documentation-only edit cannot burn a Windows runner.
   push:
     branches:
-      - win7
+      - enhanced
     paths:
       - 'apps/desktop/**'
       # The Host process the shell spawns: its entry is what the installer carries.
