@@ -120,8 +120,8 @@ export function Panel({
     >
       <div className={css.surface} onPointerDown={press(undefined)}>
         {state.status === 'streaming' && state.media !== undefined && (
-          <Screen key={state.media.rx} media={state.media} attach={attach} failure={t('failureDisplay')}
-            renderSlot={renderSlot} overlays={state.overlays} source={state.window} />
+          <Screen key={'rx' in state.media ? state.media.rx : state.media.pictures} media={state.media} attach={attach}
+            failure={t('failureDisplay')} renderSlot={renderSlot} overlays={state.overlays} source={state.window} />
         )}
         {state.status === 'starting' && <IconLoadingOutlineRegular className={css.spinner} size={24} />}
         {state.status === 'failed' && state.failure !== undefined && (

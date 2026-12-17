@@ -22,9 +22,23 @@ export interface AppCastWindow {
   readonly height: number
 }
 /** Where the Client finds a capture's frames. */
-export interface AppCastMedia {
+export type AppCastMedia = AppCastForwardedMedia | AppCastPictureMedia
+/** Frames that Desktop forwards as GPU textures. */
+export interface AppCastForwardedMedia {
   /** Desktop frame-forwarding receive channel carrying the capture. */
   readonly rx: FrameRxId
+}
+/** Windows 7, which cannot share GPU textures with Desktop: still pictures that the `pictures` Remote streams. */
+export interface AppCastPictureMedia {
+  /** Capture whose pictures the Remote streams. */
+  readonly pictures: AppCastId
+}
+/** One picture of a capture on Windows 7, scaled down to the preview size. */
+export interface AppCastPicture {
+  /** Base64 JPEG. */
+  readonly jpeg: string
+  readonly width: number
+  readonly height: number
 }
 
 /** A snapshot for a registered overlay. Replacing it does not replace the captured video. */

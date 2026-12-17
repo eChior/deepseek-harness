@@ -22,6 +22,8 @@ try
     var runtimeKey = new Option<string>("--runtime-key") { Required = true };
     var connectTimeoutMs = new Option<int>("--connect-timeout-ms") { Required = true };
     var graceMs = new Option<int>("--grace-ms") ;
+    // Windows 7 only: serve application previews on the Host's named pipe (see AppCastCompanion).
+    var appCast = new Option<string>("--app-cast");
 
     var rootCommand = new RootCommand
     {
@@ -35,6 +37,7 @@ try
             runtimeKey,
             connectTimeoutMs,
             graceMs,
+            appCast,
         }
     };
 
@@ -45,7 +48,12 @@ try
     var runtime = Applications.Digest(Environment.ProcessPath!);
     if (runtime != parseResult.GetValue(runtimeKey)) throw new NativeFailure("NATIVE_STARTUP", "The helper executable changed before startup");
 
-    if (parseResult.GetValue(sharedServer))
+    if (parseResult.GetValue(appCast) is { } appCastSocket)
+    {
+        if (!Win32.IsWindows7) throw new NativeFailure("UNSUPPORTED", "The app-cast companion serves Windows 7 only");
+        AppCastCompanion.Run(appCastSocket, parseResult.GetValue(hostPid), parseResult.GetRequiredValue(connectTimeoutMs));
+    }
+    else if (parseResult.GetValue(sharedServer))
         SharedRuntime.Serve(runtime, parseResult.GetRequiredValue(connectTimeoutMs), parseResult.GetRequiredValue(graceMs));
     else if (parseResult.GetValue(bridge))
         await SharedRuntime.Bridge(runtime, parseResult.GetRequiredValue(connectTimeoutMs));
