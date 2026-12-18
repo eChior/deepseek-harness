@@ -278,12 +278,17 @@ describe('relay directory', () => {
   }
 
   it('uses the department and key the relay reports', async () => {
-    const { ctx, account } = await fixture({
+    const { ctx, account, state } = await fixture({
       directory: { status: 200, body: { name: 'Signed In', department: '研发部', key: 'sk-relay' } },
     })
     await storeGrant(ctx, { cookie: 'dsh-auth=x', user: { id: 'u-1', name: 'Signed In', tenant: 'Tenant' } })
     expect(await account.getProfile(CLIENT)).toMatchObject({ value: { name: 'Signed In' } })
     expect(await publishedKey(ctx)).toBe('sk-relay')
+    const request = state.requests.find(entry => entry.url?.startsWith('/directory/person'))
+    expect(request).toBeDefined()
+    const params = new URL(`http://relay${request!.url}`).searchParams
+    expect(params.get('employeeId')).toBe('u-1')
+    expect(params.get('name')).toBe('Signed In')
   })
 
   it('falls back to the built-in table when the relay does not know the name', async () => {

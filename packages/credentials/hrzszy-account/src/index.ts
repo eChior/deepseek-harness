@@ -181,12 +181,15 @@ export default class RworkAccount extends DeepSeekAccount {
    * it was given is not one of its keys; both mean "ask the local roster
    * instead", so every failure resolves to null rather than throwing.
    * @param name - the signed-in colleague's own name.
+   * @param employeeId - the stable RWork employee identifier from the sign-in grant.
    * @returns the department and, when the relay assigned one, its key.
    */
-  private async profileFromPlatform(name: string): Promise<{ department: string; key?: string } | null> {
+  private async profileFromPlatform(name: string, employeeId: string): Promise<{ department: string; key?: string } | null> {
     const token = pickDepartmentKey(this.keys, null)
     if (token === undefined) return null
-    const url = `${this.directoryOrigin}/directory/person?name=${encodeURIComponent(name)}`
+    const query = new URLSearchParams({ employeeId })
+    if (name !== '') query.set('name', name)
+    const url = `${this.directoryOrigin}/directory/person?${query.toString()}`
     try {
       const response = await fetch(url, {
         headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
@@ -220,7 +223,7 @@ export default class RworkAccount extends DeepSeekAccount {
     const grant = await this.readGrant()
     if (grant === undefined) return null
     // The relay directory is authoritative; the packaged roster is the fallback.
-    const remote = await this.profileFromPlatform(grant.user.name)
+    const remote = await this.profileFromPlatform(grant.user.name, grant.user.id)
     if (remote !== null) {
       await this.publishDepartmentKeyValue(remote.key ?? this.qwenKeyFor(remote.department))
       this.recordDepartment(grant.user.name, remote.department)
