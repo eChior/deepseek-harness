@@ -233,12 +233,12 @@ export class DeepSeekAccount extends TypertRemoteService {
    * native window running the deployment's own sign-in page, for instance —
    * and the default refuses so a provider opts in explicitly instead of
    * silently ignoring the call.
-   * @param session - provider-defined session payload, opaque to this seam.
+   * @param externalSession - provider-defined session payload, opaque to this seam.
    * @returns state after the session is committed.
    */
   @Remote
-  async acceptExternalSession(session: ExternalSessionInput): Promise<AccountView> {
-    void session
+  async acceptExternalSession(externalSession: ExternalSessionInput): Promise<AccountView> {
+    void externalSession
     throw new PlatformAuthError('protocol')
   }
 

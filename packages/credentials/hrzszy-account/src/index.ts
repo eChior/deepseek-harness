@@ -325,11 +325,11 @@ export default class RworkAccount extends DeepSeekAccount {
 
   /**
    * Commit a session the desktop shell captured in its own sign-in window.
-   * @param session - provider tag plus the captured session cookie header.
+   * @param externalSession - provider tag plus the captured session cookie header.
    * @returns state after the identity was read and stored.
    */
-  override async acceptExternalSession(session: unknown): Promise<AccountView> {
-    const candidate = session as Partial<ExternalAccountSession> | null
+  override async acceptExternalSession(externalSession: unknown): Promise<AccountView> {
+    const candidate = externalSession as Partial<ExternalAccountSession> | null
     if (typeof candidate !== 'object' || candidate === null || typeof candidate.cookie !== 'string'
       || candidate.cookie.length === 0) {
       throw new RworkProtocolError('rwork: external session carried no cookie')
