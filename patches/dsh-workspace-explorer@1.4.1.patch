@@ -1,8 +1,7 @@
 diff --git a/src/host/files.js b/src/host/files.js
-index cc298cb..b8cf4ec 100644
 --- a/src/host/files.js
 +++ b/src/host/files.js
-@@ -11,6 +11,7 @@ import { audioType } from '../audio-types.js';
+@@ -11,6 +11,7 @@
  import { isWindowsBatch, pathKey, underPath } from '../ui/navigation.js';
  import { registerPdfAssets } from './pdf-assets.js';
  import { windowsFileOperation } from './shell-files.js';
@@ -10,7 +9,7 @@ index cc298cb..b8cf4ec 100644
  import { macFileOperation } from './mac-files.js';
  import { createLinuxFileOperations, scanLinuxRoots } from './linux-files.js';
  
-@@ -178,12 +179,20 @@ function decodeTextWindow(data, labels, offset, eof) {
+@@ -178,12 +179,20 @@
  }
  
  async function scanDrives() {
@@ -38,7 +37,6 @@ index cc298cb..b8cf4ec 100644
  function createDiskAccess() {
 diff --git a/src/host/powershell.js b/src/host/powershell.js
 new file mode 100644
-index 0000000..acd901f
 --- /dev/null
 +++ b/src/host/powershell.js
 @@ -0,0 +1,65 @@
@@ -108,7 +106,6 @@ index 0000000..acd901f
 +  return reachable.length > 0 ? reachable : [legacy];
 +}
 diff --git a/src/host/shell-files.js b/src/host/shell-files.js
-index eec20f1..54c5a4e 100644
 --- a/src/host/shell-files.js
 +++ b/src/host/shell-files.js
 @@ -1,7 +1,7 @@
@@ -120,7 +117,7 @@ index eec20f1..54c5a4e 100644
  
  const helper = fileURLToPath(new URL('./ExplorerShell.cs', import.meta.url));
  const script = String.raw`
-@@ -79,7 +79,8 @@ const encoded = Buffer.from(script, 'utf16le').toString('base64');
+@@ -79,7 +79,8 @@
  let worker;
  
  function startWorker() {
