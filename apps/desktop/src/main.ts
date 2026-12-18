@@ -481,11 +481,15 @@ function platformLoginUrl(authorizeUrl: string): string {
  * @param backend - native account operations that commit the captured session.
  * @returns nothing; the window closes itself once the Host accepts the session.
  */
-function openCookieSignInWindow(authorizeUrl: string, backend: DesktopAccountBackend): void {
+function openCookieSignInWindow(authorizeUrl: string, backend: DesktopAccountBackend): BrowserWindow {
   const url = new URL(authorizeUrl)
-  // Cookies for the sign-in page live one label up: `accounts.example.com` sets
-  // them for `example.com`, which is the domain every later request carries.
-  const domain = url.hostname.split('.').slice(1).join('.')
+  // The sign-in page redirects to the workspace origin, which is also the
+  // origin that serves the identity endpoint. Ask Chromium for the cookies it
+  // would send there instead of joining every cookie under the parent domain.
+  const redirect = url.searchParams.get('redirect_uri')
+  const apiOrigin = redirect === null
+    ? `https://${url.hostname.split('.').slice(1).join('.')}`
+    : new URL(redirect).origin
   const signIn = new BrowserWindow({
     width: 520,
     height: 760,
@@ -496,26 +500,46 @@ function openCookieSignInWindow(authorizeUrl: string, backend: DesktopAccountBac
   })
   const cookies = signIn.webContents.session.cookies
   let committing = false
-  const timer = setInterval(() => {
-    if (committing) return
-    void cookies.get({ domain }).then(async (found) => {
-      if (committing || found.length === 0) return
-      const header = found.map(cookie => `${cookie.name}=${cookie.value}`).join('; ')
-      committing = true
-      try {
-        await backend.acceptExternalSession({ provider: 'rwork', cookie: header })
-        clearInterval(timer)
-        if (!signIn.isDestroyed()) signIn.close()
-      } catch {
-        // An anonymous page already carries device cookies, so a rejected probe
-        // simply means the employee has not finished signing in yet.
-        committing = false
+  let lastAttempt: string | undefined
+  let retryTimer: ReturnType<typeof setTimeout> | undefined
+  let lastWarning: string | undefined
+  const probe = async (): Promise<void> => {
+    if (committing || signIn.isDestroyed()) return
+    const found = await cookies.get({ url: apiOrigin }).catch(() => null)
+    if (found === null || found.length === 0) return
+    const header = found.map(cookie => `${cookie.name}=${cookie.value}`).join('; ')
+    if (header === lastAttempt) return
+    lastAttempt = header
+    committing = true
+    try {
+      await backend.acceptExternalSession({ provider: 'rwork', cookie: header })
+      clearInterval(timer)
+      if (!signIn.isDestroyed()) signIn.close()
+    } catch (error) {
+      // An anonymous page already carries device cookies, so a rejected probe
+      // simply means the employee has not finished signing in yet. Keep one
+      // warning per distinct message so a persistent rejection is diagnosable.
+      const message = error instanceof Error ? error.message : String(error)
+      if (message !== lastWarning) {
+        lastWarning = message
+        console.warn(`desktop: sign-in probe rejected: ${message}`)
       }
-      return undefined
-    }).catch(() => undefined)
+      committing = false
+      retryTimer = setTimeout(() => { lastAttempt = undefined; void probe() }, 3_000)
+    }
+  }
+  const timer = setInterval(() => {
+    void probe()
   }, 1_000)
-  signIn.on('closed', () => { clearInterval(timer) })
+  signIn.webContents.on('did-navigate', (_event, navigatedUrl) => {
+    if (navigatedUrl.startsWith(apiOrigin)) void probe()
+  })
+  signIn.on('closed', () => {
+    clearInterval(timer)
+    if (retryTimer !== undefined) clearTimeout(retryTimer)
+  })
   void signIn.loadURL(url.href).catch(() => undefined)
+  return signIn
 }
 
 function createWindow(preload: string, show = false, primary = false): BrowserWindow {
@@ -784,7 +808,7 @@ async function main(): Promise<void> {
     } catch (_error) { /* Analytics cannot interrupt native actions. */ }
   }
   let stopAccount: (() => void) | undefined
-  let openedAttempt: string | undefined
+  let signInWindow: BrowserWindow | undefined
   let returnedAttempt: string | undefined
   let pendingWelcomeNotice: WelcomeNotice | undefined
   let previousAccountStatus: string | undefined
@@ -860,9 +884,11 @@ async function main(): Promise<void> {
           if (quitting) return
           if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) welcomeWindow.webContents.send(WELCOME_IPC.state, state)
           const attempt = state.attempt
-          if (attempt?.phase === 'waiting-browser' && attempt.authorizeUrl !== undefined && openedAttempt !== attempt.id) {
-            openedAttempt = attempt.id
-            openCookieSignInWindow(attempt.authorizeUrl, accountBackend)
+          if (attempt?.phase === 'waiting-browser' && attempt.authorizeUrl !== undefined
+            && (signInWindow === undefined || signInWindow.isDestroyed())) {
+            const next = openCookieSignInWindow(attempt.authorizeUrl, accountBackend)
+            signInWindow = next
+            next.once('closed', () => { if (signInWindow === next) signInWindow = undefined })
           }
           if ((attempt?.phase === 'failed' || attempt?.phase === 'expired') && returnedAttempt !== attempt.id) {
             returnedAttempt = attempt.id
