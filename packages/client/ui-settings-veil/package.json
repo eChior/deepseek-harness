@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-settings-veil",
   "description": "Read-only redaction status tab in Web Plugins settings: term-list revision, compiled rule counts, this process's replacement counter, and locally queued term requests",
-  "version": "0.3.0-rc.3",
+  "version": "0.3.0-rc.4",
   "publishConfig": {
     "access": "public"
   },

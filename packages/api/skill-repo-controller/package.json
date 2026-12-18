@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-api-skill-repo-controller",
   "description": "Remote owner for publishing local skills into this deployment's repository",
-  "version": "0.3.0-rc.3",
+  "version": "0.3.0-rc.4",
   "publishConfig": {
     "access": "public"
   },
