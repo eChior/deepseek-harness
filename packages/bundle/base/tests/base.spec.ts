@@ -98,10 +98,10 @@ describe('dsh-base bundle', () => {
       reasoningEffort: 'low',
     })
     const piAi = rows.find(row => row.id === 'llm-pi-ai')?.config as {
-      providers?: { qwen?: { api?: string; apiKeyEnv?: string; models?: Record<string, unknown>[] } }
+      providers?: { qwen?: { api?: string; apiKeyEnv?: string; reasoning?: string; models?: Record<string, unknown>[] } }
     }
     const qwen = piAi.providers?.qwen
-    expect(qwen).toMatchObject({ api: 'openai-completions', apiKeyEnv: 'QWEN_API_KEY' })
+    expect(qwen).toMatchObject({ api: 'openai-completions', apiKeyEnv: 'QWEN_API_KEY', reasoning: 'low' })
     expect(qwen?.models).toEqual([
       expect.objectContaining({
         id: 'qwen3.8-flash',
@@ -112,6 +112,12 @@ describe('dsh-base bundle', () => {
       expect.objectContaining({
         id: 'deepseek-v4.1-flash-1214',
         name: 'DeepSeek-V4.1-Flash-1214',
+        input: ['text', 'image'],
+        reasoningEfforts: { off: null, low: 'low', high: 'high', max: 'max' },
+      }),
+      expect.objectContaining({
+        id: 'deepseek-v4.1-flash-1017',
+        name: 'DeepSeek-V4.1-Flash-1017',
         input: ['text', 'image'],
         reasoningEfforts: { off: null, low: 'low', high: 'high', max: 'max' },
       }),
