@@ -44,7 +44,7 @@ dsh --profile web --no-open --port 8080
 
 登录页将令牌输入与配对申请分成独立卡片。可粘贴登录链接或其中的令牌；登录链接可在已登录设备的设置 → 远程连接中复制。只有登录链接或令牌格式正确时“继续”才可用；不可用时激活按钮会显示校验提示。编辑输入内容会关闭提示，只有再次尝试提交时才重新显示。令牌被拒绝时显示占满内容宽度的错误横幅，与配对失败横幅一致。申请访问前即可看到配对操作说明。其他浏览器可以从此页申请访问。在已登录浏览器的**设置 → 远程连接**中核对显示码并批准后，申请浏览器会自动进入应用。[浏览器配对](../../client/remote-connection/README.zh.md)说明审批规则与申请限制。
 
-**设置 → 模型**显示 **DeepSeek API**，使用 `DEEPSEEK_API_KEY`。默认模型为 `deepseek-official` / `deepseek-flash`（DeepSeek-V4.1-Flash）。[DeepSeek 插件](../../llm/llm-deepseek/README.zh.md#endpoint-and-wire-format)使用 Messages API。
+**设置 → 模型**列出 [`llm-pi-ai`](../../llm/llm-pi-ai/README.zh.md) 提供的内网 **千问AI大模型**（`qwen`）提供方，使用 `openai-completions` 协议与 `QWEN_API_KEY`。默认模型为 `qwen` / `deepseek-v4.1-flash-1214`（DeepSeek-V4.1-Flash-1214），思考等级为 `low`；也可选择 `qwen3.8-flash`。两个模型均声明 `text` 与 `image` 输入。[DeepSeek 插件](../../llm/llm-deepseek/README.zh.md#endpoint-and-wire-format)仍可用于访问 Messages API。
 
 已保存的模型选择覆盖组合默认值。设置卡接受兼容 Messages 的 API 地址与凭据引用。
 
@@ -98,7 +98,7 @@ dsh --profile web --no-open --host "$(hostname -i | awk '{print $1}')" --public-
 
 ### 按会话的 agent 设置
 
-每个浏览器会话选择一个随发行版交付的 preset（默认 `standard`）。Agent 预设设置页可更改默认项并编辑预设的子插件；保存结果持久化到 `$DSH_HOME/profiles/web/cordis.patch.yml`。只有 Host 提供可编辑的 profile 时，标准模式、PTC 模式和 Creator 才会启用插件管理工具。
+每个浏览器会话选择一个随发行版交付的 preset（默认 `ptc`）。Agent 预设设置页可更改默认项并编辑预设的子插件；保存结果持久化到 `$DSH_HOME/profiles/web/cordis.patch.yml`。只有 Host 提供可编辑的 profile 时，标准模式、PTC 模式和 Creator 才会启用插件管理工具。
 
 两种模式均通过 `cordis_inspect` 提供只读运行时检查；参见[其上下文影响](../../extensions/tool-cordis/README.zh.md#model-experience)。标准模式、PTC 模式和创造模式包含 `dsh-doc` skill，用于 DSH 相关问题以及你要求的插件或预设工作。该 skill 引导 agent 查阅已安装版本的文档和源码。加载方式及其对上下文的影响参见[模型体验](#model-experience)。
 

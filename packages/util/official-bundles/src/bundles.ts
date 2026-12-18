@@ -25,6 +25,7 @@ export const PROFILE_TEMPLATES: Record<string, ProfileTemplate> = {
       '@michengai/dsh-skills-manager',
       '@michengai/dsh-archive-manager',
       'dsh-workspace-explorer',
+      'dsh-think-zh',
     ],
   },
   headless: {

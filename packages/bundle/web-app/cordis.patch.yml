@@ -736,4 +736,4 @@
 - id: agent-preset-registry
   disabled: false
   config:
-    default: standard
+    default: ptc

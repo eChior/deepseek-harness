@@ -96,6 +96,7 @@ diff --git a/lib/repository-http.js b/lib/repository-http.js
 new file mode 100644
 --- /dev/null
 +++ b/lib/repository-http.js
+@@ -0,0 +1,160 @@
 +/** Read a gitea repository over HTTP, so no git executable is needed.
 + *
 + * The plugin otherwise shells out to `git` for everything: `ls-remote` to probe,

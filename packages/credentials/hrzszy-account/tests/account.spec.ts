@@ -161,6 +161,38 @@ describe('RworkAccount', () => {
     expect(second.attempt?.id).toBe(first.attempt?.id)
   })
 
+  it('republishes a reused pending attempt so the desktop shell receives it again', async () => {
+    const { account } = await fixture()
+    const first = await account.startSignIn(CLIENT, 'https://app.local/', 'desktop')
+    const updates = account.watchState(new AbortController().signal)[Symbol.asyncIterator]()
+    try {
+      expect(await updates.next()).toMatchObject({ value: { type: 'snapshot', state: { attempt: { id: first.attempt?.id, phase: 'waiting-browser' } } } })
+      const repeated = await account.startSignIn(CLIENT, 'https://app.local/', 'desktop')
+      expect(repeated.attempt?.id).toBe(first.attempt?.id)
+      const frame = await Promise.race([updates.next(), new Promise(resolve => setTimeout(() => { resolve('missing') }, 200))])
+      expect(frame).toMatchObject({ value: { type: 'snapshot', state: { status: 'signed-out', attempt: { id: first.attempt?.id, phase: 'waiting-browser' } } } })
+    } finally {
+      await updates.return?.()
+    }
+  })
+
+  it('opens and publishes a fresh attempt after the previous one was cancelled', async () => {
+    const { account } = await fixture()
+    const first = await account.startSignIn(CLIENT, 'https://app.local/', 'desktop')
+    const updates = account.watchState(new AbortController().signal)[Symbol.asyncIterator]()
+    try {
+      expect(await updates.next()).toMatchObject({ value: { type: 'snapshot', state: { attempt: { id: first.attempt?.id, phase: 'waiting-browser' } } } })
+      await account.cancelSignIn(first.attempt?.id as SignInAttemptId)
+      expect(await updates.next()).toMatchObject({ value: { type: 'snapshot', state: { attempt: { id: first.attempt?.id, phase: 'cancelled' } } } })
+      const retried = await account.startSignIn(CLIENT, 'https://app.local/', 'desktop')
+      expect(retried.attempt?.id).not.toBe(first.attempt?.id)
+      expect(retried.attempt?.phase).toBe('waiting-browser')
+      expect(await updates.next()).toMatchObject({ value: { type: 'snapshot', state: { status: 'signed-out', attempt: { id: retried.attempt?.id, phase: 'waiting-browser' } } } })
+    } finally {
+      await updates.return?.()
+    }
+  })
+
   it('opens a fresh attempt once the previous one expired', async () => {
     const { account } = await fixture({ config: { attemptTimeoutMs: 1 } })
     const first = await account.startSignIn(CLIENT, 'https://app.local/', 'web')

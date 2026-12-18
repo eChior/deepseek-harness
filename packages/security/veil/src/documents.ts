@@ -217,33 +217,46 @@ interface Interpreter {
 }
 
 /** Where the interpreter sits inside the runtime a desktop build ships. */
-const RUNTIME_PYTHON = process.platform === 'win32'
-  ? ['dependencies', 'python', 'python.exe']
-  : ['dependencies', 'python', 'bin', 'python3']
+function runtimePython(platform: NodeJS.Platform): readonly string[] {
+  return platform === 'win32'
+    ? ['dependencies', 'python', 'python.exe']
+    : ['dependencies', 'python', 'bin', 'python3']
+}
 
 /** How long a probe may take before that candidate is abandoned. */
 const PROBE_TIMEOUT_MS = 10_000
 
 /**
- * The interpreters this machine may hold, best first.
+ * The interpreters a machine may hold, best first.
  *
  * A bare `python` is the last resort, not the first: the desktop build puts a
  * `python.cmd` shim on PATH, and `spawn` cannot start a `.cmd` without a shell.
- * The interpreter the build ships is an `.exe` and always starts.
+ * The interpreter the build ships is an `.exe` and always starts. A packaged or
+ * development Host names its payload in `DSH_PRIMARY_RUNTIME`; an unpackaged
+ * Desktop shell names it in `DSH_DESKTOP_PRIMARY_RUNTIME_DIR`. Both sit ahead of
+ * a runtime downloaded under `DSH_HOME`.
+ * @param environment - process environment naming the configured or bundled runtimes.
+ * @param platform - operating system whose runtime layout names the interpreter.
  * @returns absolute-or-PATH candidates, de-duplicated, in preference order.
  */
-function pythonCandidates(): string[] {
+export function pythonCandidates(
+  environment: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): string[] {
   const found: string[] = []
-  const configured = process.env.DSH_REDACTION_PYTHON
+  const configured = environment.DSH_REDACTION_PYTHON
   if (configured !== undefined && configured !== '') found.push(configured)
-  const runtime = process.env.DSH_DESKTOP_PRIMARY_RUNTIME_DIR
-  if (runtime !== undefined && runtime !== '') found.push(join(runtime, ...RUNTIME_PYTHON))
-  const home = process.env.DSH_HOME
+  const python = runtimePython(platform)
+  const primary = environment.DSH_PRIMARY_RUNTIME
+  if (primary !== undefined && primary !== '') found.push(join(primary, ...python))
+  const runtime = environment.DSH_DESKTOP_PRIMARY_RUNTIME_DIR
+  if (runtime !== undefined && runtime !== '') found.push(join(runtime, ...python))
+  const home = environment.DSH_HOME
   if (home !== undefined && home !== '') {
-    found.push(join(home, 'dsh-runtimes', 'dsh-primary-runtime', ...RUNTIME_PYTHON))
+    found.push(join(home, 'dsh-runtimes', 'dsh-primary-runtime', ...python))
   }
-  found.push(process.platform === 'win32' ? 'python.exe' : 'python3')
-  found.push(process.platform === 'win32' ? 'python' : 'python3')
+  found.push(platform === 'win32' ? 'python.exe' : 'python3')
+  found.push(platform === 'win32' ? 'python' : 'python3')
   return found.filter((candidate, index) => found.indexOf(candidate) === index)
 }
 

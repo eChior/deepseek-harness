@@ -247,6 +247,7 @@
     "dsh-better-sidebar": "0.35.1",
     "dsh-notify-me": "1.28.13",
     "dsh-rewind-plugin": "0.28.0",
+    "dsh-think-zh": "https://codeload.github.com/Len7183/DSH-Think-zh/tar.gz/31793af7851717235271d0644726568786f05cfb",
     "dsh-weknora-panel": "https://codeload.github.com/eChior/dsh-weknora-panel/tar.gz/358e6ff2eb062b75f591b6047749af75ad09ba5e",
     "dshmarket": "1.88.3",
     "open": "^11.0.2",

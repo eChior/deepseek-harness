@@ -102,6 +102,7 @@ describe('desktop external plugin profile', () => {
       '@michengai/dsh-skills-manager',
       '@michengai/dsh-archive-manager',
       'dsh-workspace-explorer',
+      'dsh-think-zh',
     ])
   })
   it('leaves a profile that already names every shipped bundle untouched', async () => {

@@ -33,6 +33,7 @@ import { CHAT_SETTINGS_NAMESPACE, type ChatSettings } from '../src/chat-settings
 import { ActivityPill, UsagePill } from '../src/client/chat/StatsPills.tsx'
 import { createFlowMotion, type InputFoldDriver } from '../src/client/chat/flow-motion.ts'
 import { CHAT_FLOW_INJECT, CHAT_NODE_INJECT } from '../src/client/apply.ts'
+import { RedactionRestoredText, redactionRestoredRule } from '../src/client/chat/RedactionRestoredText.tsx'
 import { presentationPolicyFor } from '../src/client/presentation-policy.ts'
 import { UserContent } from '../src/client/chat/UserContent.tsx'
 
@@ -164,6 +165,20 @@ describe('Chat apply wiring', () => {
         ['patch', '@deepseek-ai/dsh-client-ui-chat/fence/diff'],
       ])
     await b.runtime.dispose()
+  })
+
+  it('registers restored-redaction text rendering for the lifetime of the Chat plugin', async () => {
+    const b = await bench()
+    onTestFinished(() => b.runtime.dispose())
+    const rules = b.runtime.ctx.uiConversation.userText.entries()
+    const renderer = () => b.runtime.slots.entries('conversation.user.text.node')
+      .find(row => row.options.key === 'redactionRestored')
+    expect(rules).toContain(redactionRestoredRule)
+    expect(renderer()?.component).toBe(RedactionRestoredText)
+
+    await b.chat.dispose()
+    expect(b.runtime.ctx.uiConversation.userText.entries()).not.toContain(redactionRestoredRule)
+    expect(renderer()).toBeUndefined()
   })
 
   it('owns node dispatch in the shared flow and image Slots in their domain renderers', async () => {

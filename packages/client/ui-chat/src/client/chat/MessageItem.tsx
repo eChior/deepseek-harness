@@ -17,6 +17,7 @@ import { CompactionItem, type CompactionRowInjected } from './CompactionItem.tsx
 import { restoreUserView, type RestoredView } from './restore-view.ts'
 import { ContextInjectionRow } from './ContextInjectionRow.tsx'
 import { MessageIconActions } from './MessageIconActions.tsx'
+import { DEFAULT_REDACTION_HIGHLIGHT } from '../../chat-settings.ts'
 import a11yCss from './accessibility.module.css'
 import css from './MessageItem.module.css'
 
@@ -212,7 +213,7 @@ function UserStyleBubble({
   node, renderSlotChain, content, loadImage, renderFactorySlot, actions,
   pending = false, echo = false, batchStart = false,
   referenceLabels, skillNames, previewAttachments, facts: inputFacts = EMPTY_TEXT_FACTS, interactive = false,
-  useUserPlaceholders,
+  useUserPlaceholders, useRedactionHighlight,
 }: {
   content: readonly unknown[]
   renderFactorySlot: PropsRenderFactories['renderFactorySlot']
@@ -236,21 +237,25 @@ function UserStyleBubble({
   previewAttachments?: readonly UserContentAttachment[]
   /** Placeholder-to-original map hook; absent rows keep the placeholder visible. */
   useUserPlaceholders?: SnapshotSelectorHook<ReadonlyMap<string, string> | null>
+  /** Colour hook for originals restored from redaction placeholders. */
+  useRedactionHighlight?: SnapshotSelectorHook<string>
   /** Inputs used by text transforms, separate from row and rendering props. */
   facts?: Readonly<Partial<UserTextFacts>>
 } & Pick<ChatNodeOwnerProps, 'loadImage'> & Pick<UserContentInput, 'interactive'>): ReactNode {
   const placeholders = useUserPlaceholders?.(value => value)
+  const highlightColor = useRedactionHighlight?.(value => value) ?? DEFAULT_REDACTION_HIGHLIGHT
   const parts = useMemo(() => contentParts(content), [content])
   // The user may read what the model must not: swap each placeholder this
   // machine issued back for its value in the view only. The session log and
   // every outbound request keep the placeholder; the pre-provider state and a
   // reader who chose placeholders render exactly what was logged.
-  const displayText = useMemo(() => {
-    if (parts.text === '') return ''
-    if (placeholders === null || placeholders === undefined || placeholders.size === 0) return parts.text
+  const restored = useMemo(() => {
+    if (parts.text === '') return null
+    if (placeholders === null || placeholders === undefined || placeholders.size === 0) return null
     const view: RestoredView = restoreUserView(parts.text, placeholders)
-    return view.spans.length === 0 ? parts.text : view.text
+    return view.spans.length === 0 ? null : view
   }, [parts.text, placeholders])
+  const displayText = restored === null ? parts.text : restored.text
   const prepared = useMemo<UserContentData>(() => ({
     text: displayText,
     attachments: previewAttachments ?? parts.attachments,
@@ -261,7 +266,8 @@ function UserStyleBubble({
     ...inputFacts,
     ...(referenceLabels === undefined ? {} : { sessionLabels: referenceLabels }),
     ...(skillNames === undefined ? {} : { skillNames }),
-  }), [inputFacts, referenceLabels, skillNames])
+    ...(restored === null ? {} : { redactionHighlight: { spans: restored.spans, color: highlightColor } }),
+  }), [inputFacts, referenceLabels, skillNames, restored, highlightColor])
   return (
     <div
       className={css.userRow}
@@ -378,7 +384,7 @@ export function PendingSubmissionBubble({ submission, loadImage, renderFactorySl
  * bubble without asking for it.
  */
 export const UserMessageNodeView = memo(function UserMessageNodeView({
-  node, renderFactorySlot, loadImage, renderSlotChain, renderSlot, useUserPlaceholders, t,
+  node, renderFactorySlot, loadImage, renderSlotChain, renderSlot, useUserPlaceholders, useRedactionHighlight, t,
 }: ChatNodeViewProps<'user' | 'steering'> & {
   /** Bound by the `user` keyed registration, the only entry that declares the seat. */
   renderSlotChain: PropsRenderSlots<'conversation.chat.user.before'>['renderSlotChain']
@@ -410,6 +416,7 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
       loadImage={loadImage}
       batchStart={node.kind === 'steering' && node.data.batchStart === true}
       useUserPlaceholders={useUserPlaceholders}
+      useRedactionHighlight={useRedactionHighlight}
       {...data.referenceLabels === undefined ? {} : { referenceLabels: data.referenceLabels }}
       {...data.skillNames === undefined ? {} : { skillNames: data.skillNames }}
       actions={renderActions}

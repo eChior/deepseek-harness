@@ -98,7 +98,7 @@ kind: "package-reference"
 
 - **覆盖范围取决于已接线的调用方** —— 本包只改写调用方交给它的文本，因此提示词准入、工具结果、图片附件之所以被覆盖，是因为这些调用方会经过它。自己拼好文本直接写下去、没有调用 `redact()` 的路径仍未被覆盖，助手自己生成的回复也从不改写。
 - **词条申请本身没有投递目标** —— 队列只保存本机投不出去的东西，`deliverRequests` 需要部署提供一个 sink。本包自身不会把任何申请送达发布方，因此没有 sink 的安装只会不断累积申请，而不是把它们发出去。
-- **文档还原需要 Python** —— 改写由 `assets/restore_documents.py` 完成，因此 `python`（Windows）或 `python3`（其它平台）必须能从 `PATH` 找到；也可以用 `DSH_REDACTION_PYTHON` 指定解释器。找不到时只是不还原，不会让工具调用失败。
+- **文档还原需要 Python** —— 改写由 `assets/restore_documents.py` 完成，因此 `python`（Windows）或 `python3`（其它平台）必须能从 `PATH` 找到，或用 `DSH_REDACTION_PYTHON` 指定解释器，或由 `DSH_PRIMARY_RUNTIME`（打包版与开发版 Host）或 `DSH_DESKTOP_PRIMARY_RUNTIME_DIR`（开发壳）指向的运行时载荷在 `dependencies/python` 下携带内置解释器。找不到时只是不还原，不会让工具调用失败。
 - **映射文件是本机明文** —— 还原时必须读它，所以它既不加密、也不受脱敏保护：任何能读映射目录的进程都能把占位符换回原文。
 - **容器格式通过其 XML 成员还原，PDF 不在其中** —— 扫描看到的工作簿与演示文稿是压缩字节而不是文本，所以只重写它们的 `.xml` 成员；PDF 既不解包也不还原。
 - **词表在本仓库之外维护** —— 本包只携带一份供构建起步的副本；维护中的词表单独分发，运行时替换它。

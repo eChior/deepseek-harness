@@ -94,7 +94,8 @@
       name: '@deepseek-ai/dsh-agent-default-model'
       config:
         provider: qwen
-        model: qwen3.8-flash
+        model: deepseek-v4.1-flash-1214
+        reasoningEffort: low
 
     - id: jobs
       name: '@deepseek-ai/dsh-jobs-local'
@@ -168,6 +169,7 @@
             models:
               - id: qwen3.8-flash
                 name: Qwen3.8-Flash
+                input: [text, image]
                 contextWindow: 1000000
                 maxTokens: 131000
                 # The gateway reasons, so the picker has to offer the levels
@@ -180,8 +182,9 @@
                   low: low
                   medium: medium
                   xhigh: xhigh
-              - id: deepseek-v4.1-flash-1017
-                name: DeepSeek-V4.1-Flash-1017
+              - id: deepseek-v4.1-flash-1214
+                name: DeepSeek-V4.1-Flash-1214
+                input: [text, image]
                 contextWindow: 1000000
                 maxTokens: 393000
                 # DeepSeek speaks its own ladder: low, high and max, none of

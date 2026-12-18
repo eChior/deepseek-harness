@@ -294,7 +294,17 @@ export default class RworkAccount extends DeepSeekAccount {
     void client
     void callbackOrigin
     void loginSource
-    if (this.rworkAttempt !== undefined && !this.expired(this.rworkAttempt)) return this.getState()
+    const current = this.rworkAttempt
+    const active = current !== undefined && !this.expired(current)
+      && (current.view.phase === 'initializing' || current.view.phase === 'waiting-browser'
+        || current.view.phase === 'exchanging' || current.view.phase === 'committing')
+    if (active) {
+      // A repeated start (for example after the native window was dismissed) must
+      // reach the shell again: the desktop opens its window from the watched stream.
+      const state = await this.getState()
+      this.publish('snapshot', state)
+      return state
+    }
     const attempt: Attempt = {
       view: {
         id: randomUUID() as SignInAttemptId,
@@ -335,6 +345,11 @@ export default class RworkAccount extends DeepSeekAccount {
     return state
   }
 
+  /**
+   * Cancel a pending sign-in attempt.
+   * @param id - attempt identifier to cancel.
+   * @returns the account view after cancellation.
+   */
   override async cancelSignIn(id: SignInAttemptId): Promise<AccountView> {
     if (this.rworkAttempt?.view.id === id) {
       this.rworkAttempt = { view: { ...this.rworkAttempt.view, phase: 'cancelled' }, expiresAt: this.rworkAttempt.expiresAt }
@@ -358,7 +373,7 @@ export default class RworkAccount extends DeepSeekAccount {
   override async *watchExpiry(signal: AbortSignal): AsyncIterable<'session-expired'> {
     await new Promise<void>((resolve) => {
       if (signal.aborted) resolve()
-      else signal.addEventListener('abort', () => resolve(), { once: true })
+      else signal.addEventListener('abort', () => { resolve() }, { once: true })
     })
   }
 
