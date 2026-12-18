@@ -44,7 +44,8 @@ it('classifies the current workspace and shares only runtime patch bytes', () =>
   const plan = prepareRuntimePatches(project, repository)
   expect(plan.patches.map(entry => entry.spec)).toEqual([
     '@earendil-works/pi-ai@1.9.0', '@michengai/dsh-skills-manager@1.5.16',
-    'dsh-weknora-panel@1.2.1', 'node-pty@1.2.0-beta.15',
+    'dsh-think-zh@1.1.2', 'dsh-weknora-panel@1.2.1', 'dsh-workspace-explorer@1.4.0',
+    'node-pty@1.2.0-beta.15',
   ])
   expect(plan.workspaceOnly).toHaveLength(11)
   expect(plan.workspaceOnly).toContain('@botiverse/oar')
