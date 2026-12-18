@@ -38,6 +38,8 @@ The sidebar and Account settings display circular profile images with diameters 
 
 The section registers through settings.section and uses the account Remote namespace. The stream survives carrier reconnects through the shared Remote supervisor. The page renders feature-owned English and Chinese copy and keeps API keys separate from account state.
 
+Desktop clients show the bundled release highlights once per release in `shell.overlay` after onboarding and sign-in. The first section lists what changed in the release, and the second lists existing capabilities with where to open each one. Closing the dialog records the release version in local storage so it stays dismissed until a newer release ships.
+
 Account operations carry this UI's client identity to the Host: build version, active language, and the current UTC offset in seconds sampled as the operation is issued.
 
 Balances use Platform Web currency formatting: two decimal places and digit grouping, positive amounts truncated to cents, positive sub-cent amounts shown as <0.01, and negative amounts rounded with a minimum displayed magnitude of 0.01. Raw Host balance strings remain unchanged.

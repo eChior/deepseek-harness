@@ -29,6 +29,7 @@ import { AccountQuotaNotice, type AccountQuotaNoticeInjected } from './AccountQu
 import { DESKTOP_ONBOARDING_NAMESPACE, type OnboardingSettings } from '../onboarding-settings.ts'
 import { DesktopOnboardingController } from './onboarding-state.ts'
 import { DesktopOnboardingEntry, type DesktopOnboardingInjected } from './DesktopOnboardingEntry.tsx'
+import { WhatsNewNotice, type WhatsNewNoticeInjected } from './WhatsNewNotice.tsx'
 import { readOnboardingApiKeyPresence } from './onboarding-credentials.ts'
 import { refreshAfterReturn } from './account-refresh.ts'
 import { AccountAvatarLoader } from './account-avatar.ts'
@@ -349,6 +350,10 @@ export function apply(ctx: Context): void {
         track: (name, attributes) => ctx.get?.('productAnalytics')?.track(name, attributes),
       }),
     }, DesktopOnboardingEntry))
+    ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+      name: 'shell.overlay', id: 'desktop-whats-new', locale: 'settings.account',
+      inject: (): WhatsNewNoticeInjected => ({ hooks: { account: operations.hooks.account } }),
+    }, WhatsNewNotice))
   }
   ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('settings.models.sign-in', () => ctx.slots.register({
     name: 'settings.models.sign-in', locale: 'settings.account', inject: () => operations,

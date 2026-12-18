@@ -1,8 +1,88 @@
 /** Account settings copy, owned by the account feature. */
 import { onboardingZh, onboardingEn, onboardingJa, onboardingEs, onboardingFr, onboardingDe, onboardingRu, onboardingPt } from './locales/onboarding.ts'
 
+/** English copy for the first-open release highlights dialog. */
+const whatsNewEn = {
+  whatsNewBrandMark: '益',
+  whatsNewEyebrow: 'New release · v{version}',
+  whatsNewTitle: 'What’s new',
+  whatsNewUpdatesHeading: 'What’s new in this version',
+  whatsNewFeaturesHeading: 'Previously available features, and where to find them',
+  whatsNewStart: 'Get started',
+  whatsNewNote: 'Shown once per version on first launch.',
+  whatsNewUpdate1Title: 'Core upgraded to DeepSeek Harness 0.3.0-rc.4',
+  whatsNewUpdate1Body: 'The app core, sign-in and account flow follow the new upstream release, making sign-in and workspace entry more reliable.',
+  whatsNewUpdate2Title: 'New default model: DeepSeek-V4.1-Flash-1214',
+  whatsNewUpdate2Body: 'Conversations now default to DeepSeek-V4.1-Flash-1214 with image input. You can attach or paste images in the composer, and existing conversations keep their original model.',
+  whatsNewUpdate3Title: 'Default thinking effort set to low',
+  whatsNewUpdate3Body: 'New conversations start at low thinking effort for faster replies. Change it any time from the model menu at the bottom right of the composer.',
+  whatsNewUpdate4Title: 'Bundled plugins updated',
+  whatsNewUpdate4Body: 'The knowledge base, skills, plugin market and other bundled plugins are upgraded to versions compatible with the new core.',
+  whatsNewFeatureRedactionTitle: 'Sensitive information redaction',
+  whatsNewFeatureRedactionBody: 'Company, department, staff, process, product and financial terms in prompts, tool results and OCR text are replaced with placeholders before reaching the model. Original text never enters the conversation record.',
+  whatsNewFeatureRedactionWhere: 'Status bar below the composer · Settings → Redaction status',
+  whatsNewFeatureKnowledgeTitle: 'Knowledge base',
+  whatsNewFeatureKnowledgeBody: 'Search internal documents such as finance policies; answers cite their sources. The built-in address and key can be changed in Settings.',
+  whatsNewFeatureKnowledgeWhere: 'Left sidebar → Knowledge base · Settings → Knowledge base',
+  whatsNewFeatureSkillsTitle: 'Department skill upload',
+  whatsNewFeatureSkillsBody: 'Publish skills from this computer to the department skill repository, or update or delete the ones you uploaded.',
+  whatsNewFeatureSkillsWhere: 'Settings → Skill upload',
+  whatsNewFeatureImageTitle: 'Image recognition',
+  whatsNewFeatureImageBody: 'Paste or add an image in the composer. Local OCR reads its text before the model sees it, and the image itself is never sent to the model.',
+  whatsNewFeatureImageWhere: 'Composer “+” button or paste · Settings → Redaction status',
+  whatsNewFeatureModelsTitle: 'Models and thinking effort',
+  whatsNewFeatureModelsBody: 'Switch models (including DeepSeek-V4.1-Flash-1214) and thinking effort. Model providers and credentials can also be managed in Settings.',
+  whatsNewFeatureModelsWhere: 'Model menu at the bottom right of the composer · Settings → Models',
+  whatsNewFeaturePluginsTitle: 'Plugins and plugin market',
+  whatsNewFeaturePluginsBody: 'Browse and install community plugins in the plugin market, and enable or disable built-in plugins in Settings.',
+  whatsNewFeaturePluginsWhere: 'Left sidebar → Plugins / Plugin market · Settings → Built-in plugins',
+  whatsNewFeatureWritebackTitle: 'Redacted document writeback',
+  whatsNewFeatureWritebackBody: 'Restore placeholders to the original terms and write them back into Word, Excel, PowerPoint and Markdown files. Use Write back in the redaction status panel, or ask in a conversation to write a file back.',
+  whatsNewFeatureWritebackWhere: 'Settings → Redaction status · Say “回写某个文件” in a conversation',
+}
+/** Chinese copy for the first-open release highlights dialog. */
+const whatsNewZh = {
+  whatsNewBrandMark: '益',
+  whatsNewEyebrow: '新版本 · v{version}',
+  whatsNewTitle: '新版本亮点',
+  whatsNewUpdatesHeading: '新版本更新了什么',
+  whatsNewFeaturesHeading: '以前有哪些功能，在哪找',
+  whatsNewStart: '开始使用',
+  whatsNewNote: '每个版本首次启动时显示一次。',
+  whatsNewUpdate1Title: '内核升级到 DeepSeek Harness 0.3.0-rc.4',
+  whatsNewUpdate1Body: '应用内核、登录与账号流程跟进上游新版本，登录和进入工作区更稳定。',
+  whatsNewUpdate2Title: '默认模型升级为 DeepSeek-V4.1-Flash-1214',
+  whatsNewUpdate2Body: '新会话默认使用 DeepSeek-V4.1-Flash-1214，支持添加或粘贴图片；旧会话继续沿用原来的模型。',
+  whatsNewUpdate3Title: '默认思考强度设为 low',
+  whatsNewUpdate3Body: '新会话默认以 low 思考强度运行，回答更快；可在输入框右下角的模型菜单里随时调整。',
+  whatsNewUpdate4Title: '内置插件同步升级',
+  whatsNewUpdate4Body: '知识库、技能上传、插件市场及其他内置插件已升级到兼容新内核的版本。',
+  whatsNewFeatureRedactionTitle: '敏感信息脱敏',
+  whatsNewFeatureRedactionBody: '提示词、工具结果和图片文字里的公司、部门、人员、工艺、产品、财务等敏感信息会自动换成占位符，原文不进入会话记录。',
+  whatsNewFeatureRedactionWhere: '输入框下方状态条 · 设置 → 脱敏状态',
+  whatsNewFeatureKnowledgeTitle: '知识库',
+  whatsNewFeatureKnowledgeBody: '检索财务制度等内网文档，回答会带出处；内置的地址和密钥可以在设置里修改。',
+  whatsNewFeatureKnowledgeWhere: '左侧栏「知识库」· 设置 → 知识库',
+  whatsNewFeatureSkillsTitle: '部门技能上传',
+  whatsNewFeatureSkillsBody: '把本机的技能发布到部门技能仓库，也可以更新或删除自己上传的技能。',
+  whatsNewFeatureSkillsWhere: '设置 → 技能上传',
+  whatsNewFeatureImageTitle: '图片识图',
+  whatsNewFeatureImageBody: '在输入框中添加或粘贴图片，先由本地 OCR 读出文字再交给模型；图片本身不会直接发给模型。',
+  whatsNewFeatureImageWhere: '输入框左下角「+」或直接粘贴 · 设置 → 脱敏状态',
+  whatsNewFeatureModelsTitle: '模型与思考强度',
+  whatsNewFeatureModelsBody: '切换模型（包括 DeepSeek-V4.1-Flash-1214）和思考强度，也可以在设置里管理模型供应商和凭据。',
+  whatsNewFeatureModelsWhere: '输入框右下角模型菜单 · 设置 → 模型',
+  whatsNewFeaturePluginsTitle: '插件与插件市场',
+  whatsNewFeaturePluginsBody: '在插件市场浏览、安装第三方插件；在设置里启用或停用内置插件。',
+  whatsNewFeaturePluginsWhere: '左侧栏「插件」「插件市场」· 设置 → 内置插件',
+  whatsNewFeatureWritebackTitle: '脱敏文档回写',
+  whatsNewFeatureWritebackBody: '把对话中的占位符还原成原文并写回 Word、Excel、PPT、Markdown 等文档：在脱敏状态面板点「回写」，或在会话里说「回写某个文件」。',
+  whatsNewFeatureWritebackWhere: '设置 → 脱敏状态 · 会话里说「回写某个文件」',
+}
+
 /** English account dictionary. */
 export const en = {
+  ...whatsNewEn,
   modelSignInRequired: 'Model unavailable. Please sign in and try again.',
   sessionExpired: 'You have signed out of your account, please log in again.',
   ...onboardingEn,
@@ -41,6 +121,7 @@ export const en = {
 export type AccountKey = keyof typeof en
 /** Chinese account settings copy. */
 export const zh: Record<AccountKey, string> = {
+  ...whatsNewZh,
   modelSignInRequired: '当前模型暂不可用，请登录后再试',
   sessionExpired: '登录信息已失效，请重新登录',
   ...onboardingZh,
@@ -78,6 +159,7 @@ export const zh: Record<AccountKey, string> = {
 
 /** Japanese copy, checked against the English keys. */
 export const ja = {
+  ...whatsNewEn,
   ...onboardingJa,
   'modelSignInRequired': 'モデルを利用できません。ログインしてから再試行してください。',
   'sessionExpired': 'アカウントからログアウトしました。もう一度ログインしてください。',
@@ -140,6 +222,7 @@ export const ja = {
 
 /** Spanish dictionary, checked against the English keys. */
 export const es = {
+  ...whatsNewEn,
   modelSignInRequired: 'Modelo no disponible. Por favor inicia sesión y vuelve a intentarlo.',
   sessionExpired: 'Has cerrado sesión en tu cuenta, inicia sesión nuevamente.',
   ...onboardingEs,
@@ -177,6 +260,7 @@ export const es = {
 
 /** French dictionary, checked against the English keys. */
 export const fr = {
+  ...whatsNewEn,
   modelSignInRequired: 'Modèle indisponible. Veuillez vous connecter et réessayer.',
   sessionExpired: 'Vous vous êtes déconnecté de votre compte, veuillez vous reconnecter.',
   ...onboardingFr,
@@ -214,6 +298,7 @@ export const fr = {
 
 /** German dictionary, checked against the English keys. */
 export const de = {
+  ...whatsNewEn,
   modelSignInRequired: 'Modell nicht verfügbar. Bitte melden Sie sich an und versuchen Sie es erneut.',
   sessionExpired: 'Sie haben sich von Ihrem Konto abgemeldet. Bitte melden Sie sich erneut an.',
   ...onboardingDe,
@@ -251,6 +336,7 @@ export const de = {
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
+  ...whatsNewEn,
   modelSignInRequired: 'Модель недоступна. Пожалуйста, войдите в систему и повторите попытку.',
   sessionExpired: 'Вы вышли из своей учетной записи, пожалуйста, войдите снова.',
   ...onboardingRu,
@@ -288,6 +374,7 @@ export const ru = {
 
 /** Portuguese dictionary, checked against the English keys. */
 export const pt = {
+  ...whatsNewEn,
   modelSignInRequired: 'Modelo indisponível. Faça login e tente novamente.',
   sessionExpired: 'Você saiu da sua conta, faça login novamente.',
   ...onboardingPt,
