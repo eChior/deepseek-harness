@@ -12,6 +12,10 @@
     "enabled": false
   },
   {
+    "label": "What’s New",
+    "enabled": false
+  },
+  {
     "type": "separator"
   },
   {

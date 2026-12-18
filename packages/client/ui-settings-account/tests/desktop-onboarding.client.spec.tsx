@@ -75,7 +75,7 @@ it('keeps welcome mandatory and enters the purpose question only through Start',
 
 it('covers the application without showing an unfinished step while durable settings load', () => {
   mount('welcome', 'positive', 'loading')
-  expect(screen.getByRole('status').textContent).toBe(zh.onboardingLoading)
+  expect(screen.queryByRole('status')).toBeNull()
   expect(screen.queryByRole('button', { name: zh.onboardingStart })).toBeNull()
   expect(document.querySelector('[data-desktop-onboarding]')).toBeNull()
 })

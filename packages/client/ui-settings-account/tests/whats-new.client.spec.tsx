@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { responsiveHooks } from '@deepseek-ai/dsh-client-test-runtime'
 import { createDocumentPortal } from '@deepseek-ai/dsh-client-ui-renderer/src/client/document-portal.tsx'
 import type { AccountSnapshot } from '../src/client/AccountSection.tsx'
 import { en, zh, type AccountKey } from '../src/client/locales.ts'
 import { WhatsNewNotice } from '../src/client/WhatsNewNotice.tsx'
-import { WHATS_NEW_SEEN_KEY, WHATS_NEW_VERSION } from '../src/client/whats-new.ts'
+import { WHATS_NEW_FEATURES, WHATS_NEW_SEEN_KEY, WHATS_NEW_VERSION } from '../src/client/whats-new.ts'
 
 const Portal = createDocumentPortal(document)
 let appRoot: HTMLDivElement
@@ -59,6 +59,16 @@ describe('WhatsNewNotice', () => {
     expect(screen.getByText(zh.whatsNewUpdate1Title)).toBeTruthy()
     expect(screen.getByText(zh.whatsNewFeatureRedactionTitle)).toBeTruthy()
     expect(screen.getByText(zh.whatsNewFeatureWritebackWhere)).toBeTruthy()
+    expect(screen.getByText(zh.whatsNewUpdate3Title)).toBeTruthy()
+    expect(screen.getByText(zh.whatsNewUpdate6Title)).toBeTruthy()
+    expect(screen.getByText(zh.whatsNewFeatureBuiltinsTitle)).toBeTruthy()
+    expect(screen.getByText(zh.whatsNewDiagramRedactionGuard)).toBeTruthy()
+    expect(screen.getByText(zh.whatsNewDiagramKnowledgeQuery)).toBeTruthy()
+    expect(screen.getByText(zh.whatsNewDiagramBuiltin1)).toBeTruthy()
+    expect(document.querySelectorAll('[data-feature-diagram]')).toHaveLength(WHATS_NEW_FEATURES.length)
+    expect(screen.getAllByText(zh.whatsNewDiagramHint)).toHaveLength(WHATS_NEW_FEATURES.length)
+    expect(screen.getByText(zh.whatsNewFeatureRedactionStep1)).toBeTruthy()
+    expect(screen.getByText(zh.whatsNewFeatureWritebackStep3)).toBeTruthy()
   })
 
   it('remembers dismissal for the current release', () => {
@@ -103,6 +113,25 @@ describe('WhatsNewNotice', () => {
   it('uses English copy for the same release structure', () => {
     mount({}, en)
     expect(screen.getByRole('heading', { name: en.whatsNewUpdatesHeading })).toBeTruthy()
-    expect(screen.getByText(en.whatsNewFeatureKnowledgeTitle)).toBeTruthy()
+    expect(screen.getAllByText(en.whatsNewFeatureKnowledgeTitle).length).toBeGreaterThan(0)
+  })
+
+  it('reopens from the desktop application menu after dismissal', () => {
+    let notify: (() => void) | undefined
+    const unsubscribe = vi.fn()
+    vi.stubGlobal('dshDesktop', {
+      protocolVersion: 1,
+      subscribeWhatsNew: (listener: () => void) => {
+        notify = listener
+        return unsubscribe
+      },
+    })
+    const mounted = mount()
+    fireEvent.click(screen.getByRole('button', { name: zh.whatsNewStart }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    act(() => { notify?.() })
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    mounted.view.unmount()
+    expect(unsubscribe).toHaveBeenCalled()
   })
 })

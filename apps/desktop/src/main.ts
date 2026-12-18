@@ -1137,7 +1137,6 @@ async function main(): Promise<void> {
     // A confirmation on a hidden window would go unseen, so it waits for the next show; the mandatory
     // flow keeps its own taskbar and Dock attention instead.
     if (!isMandatory()) await windowShown()
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- A quit can begin while the show is awaited.
     if (isQuitting()) return state
     return updates.install(version, revision)
   }
@@ -1630,6 +1629,14 @@ async function main(): Promise<void> {
     { type: 'separator' },
     shortcuts.settingsMenuItem(currentDesktopLocale().messages.settingsMenu,
       enteredWorkspace && !isMandatory(), () => { focusPrimaryWindow() }),
+    { label: currentDesktopLocale().messages.whatsNewMenu,
+      enabled: enteredWorkspace && !isMandatory(),
+      click: () => {
+        const window = mainWindow
+        if (window === undefined || window.isDestroyed()) return
+        focusPrimaryWindow()
+        window.webContents.send(DESKTOP_IPC.whatsNewOpen)
+      } },
     { type: 'separator' },
     { label: currentDesktopLocale().messages.checkUpdatesMenu, click: () => { void openUpdatePrompt(true) } },
     ...process.platform === 'darwin' || process.platform === 'win32'

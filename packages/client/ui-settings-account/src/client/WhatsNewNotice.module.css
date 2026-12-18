@@ -19,7 +19,7 @@
   flex-direction: column;
   width: min(760px, 100%);
   max-height: calc(100vh - 48px);
-  overflow-y: auto;
+  overflow: hidden;
   padding: 26px 32px 22px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: 24px;
@@ -104,6 +104,13 @@
   line-height: 32px;
   font-weight: 600;
   letter-spacing: -0.01em;
+}
+
+.body {
+  min-height: 0;
+  overflow-y: auto;
+  margin-right: -8px;
+  padding-right: 8px;
 }
 
 .section {
@@ -236,6 +243,258 @@
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
   line-height: 18px;
+}
+
+
+.diagramHint {
+  margin: 8px 0 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.diagram {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 2.75;
+  margin: 4px 0 8px;
+  overflow: hidden;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font-size: 8px;
+  line-height: 1.25;
+}
+
+.mockTop {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 12%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 3%;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-skeleton);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 8px;
+  white-space: nowrap;
+}
+
+.mockMark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  background: var(--dsw-static-amber-400);
+  color: var(--dsw-static-neutral-bluish-00);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.mockBrandName { color: var(--dsw-alias-label-primary); font-weight: 600; }
+.mockTopTitle { margin-left: auto; color: var(--dsw-alias-label-secondary); }
+
+.mockWorkspace { position: absolute; top: 12%; right: 0; bottom: 0; left: 0; display: flex; }
+
+.mockSide {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 5px;
+  width: 23%;
+  padding: 6% 4%;
+  overflow: hidden;
+  border-right: 0.5px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-skeleton);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 8px;
+  white-space: nowrap;
+}
+
+.mockSideItem { display: flex; align-items: center; gap: 3px; overflow: hidden; text-overflow: ellipsis; }
+.mockSideItemActive { color: var(--dsw-alias-label-primary); font-weight: 600; }
+.mockLine { display: block; width: 72%; height: 2px; border-radius: 999px; background: var(--dsw-alias-border-l2); }
+
+.mockPane {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 3% 4%;
+  overflow: hidden;
+}
+
+.mockStack {
+  position: absolute;
+  top: 12%;
+  right: 0;
+  bottom: 16%;
+  left: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 3% 5%;
+  overflow: hidden;
+}
+
+.mockStackFull {
+  position: absolute;
+  top: 12%;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 4% 5%;
+  overflow: hidden;
+}
+
+.mockHeading { font-size: 9px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mockText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-secondary); }
+
+.mockSource {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 3px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-brand-primary);
+  font-size: 7.5px;
+  white-space: nowrap;
+}
+
+.mockBubble {
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 92%;
+  padding: 2px 5px;
+  overflow: hidden;
+  border-radius: 5px 5px 2px 5px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  font-size: 8px;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mockRow { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.mockOn { color: var(--dsw-alias-label-primary); font-weight: 600; }
+
+.mockButton {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-bg-layer-2);
+  font-size: 7.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.mockSkillRow {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 1px 4px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--dsw-alias-bg-skeleton);
+}
+
+.mockSkillName { flex: none; font-weight: 600; white-space: nowrap; }
+.mockSkillSub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-secondary); font-size: 7.5px; }
+
+.mockStatusBar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 16%;
+  padding: 0 4%;
+  overflow: hidden;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-skeleton);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 7.5px;
+  white-space: nowrap;
+}
+
+.mockStatusStrong { display: inline-flex; align-items: center; gap: 3px; color: var(--dsw-alias-label-primary); font-weight: 600; }
+
+.stepInline {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--dsw-static-amber-400);
+  color: var(--dsw-static-neutral-bluish-00);
+  font-size: 8px;
+  font-weight: 700;
+  font-style: normal;
+  line-height: 1;
+}
+
+.featureSteps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.stepNumber {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
 }
 
 @keyframes backdropIn {

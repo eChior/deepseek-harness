@@ -185,7 +185,8 @@ it.each([false, true])('covers the workspace until initial onboarding eligibilit
   const view = mount(done, true)
   expect(appRoot.inert).toBe(true)
   expect(appRoot.style.opacity).toBe('0')
-  expect(screen.getByRole('status').textContent).toBe(zh.onboardingLoading)
+  expect(screen.queryByRole('status')).toBeNull()
+  expect(document.querySelector('[data-document-portal]')).not.toBeNull()
   view.resolve()
   expect(screen.queryByRole('status')).toBeNull()
   expect(appRoot.inert).toBe(!done)
@@ -194,7 +195,7 @@ it.each([false, true])('covers the workspace until initial onboarding eligibilit
 
 it('keeps one document portal from loading to the first step, whose mount effects reach its page', () => {
   const view = mount(false, true)
-  const layer = screen.getByRole('status').closest('[data-document-portal]')
+  const layer = document.querySelector('[data-document-portal]')
   expect(layer?.parentElement).toBe(document.body)
   view.resolve()
   const heading = screen.getByRole('heading', { name: `${zh.onboardingWelcome} ${zh.onboardingBrand}` })

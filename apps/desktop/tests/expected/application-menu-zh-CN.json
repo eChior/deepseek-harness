@@ -12,6 +12,10 @@
     "enabled": false
   },
   {
+    "label": "新版本亮点",
+    "enabled": false
+  },
+  {
     "type": "separator"
   },
   {

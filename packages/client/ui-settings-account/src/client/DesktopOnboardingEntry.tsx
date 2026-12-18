@@ -1,5 +1,5 @@
 /** Framework-hook projection into the desktop introduction's pure view. */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 // Type-only: the `useMediaQuery` standard prop merge.
@@ -41,8 +41,7 @@ export function DesktopOnboardingEntry({ useOnboarding, useAccount, useMediaQuer
   const storedOnce = useRef(false)
   // Opening the dialog is the gate: closing it without signing in opens it again.
   useEffect(() => {
-    // oxlint-disable-next-line typescript/no-unnecessary-condition -- the host pass can hand an incomplete view
-    if (account.view !== undefined && account.view?.status !== 'credential-stored') props.showLogin?.(true)
+    if (account.view !== undefined && account.view.status !== 'credential-stored') props.showLogin?.(true)
   }, [account.view, props.showLogin])
   useLayoutEffect(() => {
     if (!state.visible) return
@@ -53,6 +52,8 @@ export function DesktopOnboardingEntry({ useOnboarding, useAccount, useMediaQuer
     return () => { bridge?.setActive(false) }
   }, [state.visible])
   const [lastVisible, setLastVisible] = useState(state.visible ? state : null)
+  const closeSignIn = useCallback(() => { props.showLogin?.(true) }, [props.showLogin])
+  const useApiKey = useCallback(() => {}, [])
   const done = !state.visible && state.progress.step === 'done'
     && account.view?.status === 'credential-stored'
   const pendingCompletion = done && state.status === 'saving'
@@ -86,7 +87,7 @@ export function DesktopOnboardingEntry({ useOnboarding, useAccount, useMediaQuer
     : gate === 'signin'
       ? <OnboardingSurface>
         <SignInDialog account={account} colorScheme="light" start={props.start} cancel={props.cancel}
-          t={props.t} close={() => { props.showLogin?.(true) }} useApiKey={() => {}} />
+          t={props.t} close={closeSignIn} useApiKey={useApiKey} />
       </OnboardingSurface>
-      : <OnboardingSurface><div role="status">{props.t('onboardingLoading')}</div></OnboardingSurface>}</Portal>
+      : <OnboardingSurface />}</Portal>
 }

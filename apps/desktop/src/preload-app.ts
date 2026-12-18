@@ -35,6 +35,11 @@ function createProductApi(): DshDesktopProductApi {
       }) },
     },
     deviceInfo: () => ipcRenderer.invoke(DESKTOP_IPC.deviceInfo) as Promise<string>,
+    subscribeWhatsNew(listener) {
+      const handle = (): void => { listener() }
+      ipcRenderer.on(DESKTOP_IPC.whatsNewOpen, handle)
+      return () => { ipcRenderer.off(DESKTOP_IPC.whatsNewOpen, handle) }
+    },
     keyboard: {
       closeWindow: revision => ipcRenderer.invoke(DESKTOP_IPC.shortcutsCloseWindow, revision) as Promise<void>,
       subscribe: (listener) => {

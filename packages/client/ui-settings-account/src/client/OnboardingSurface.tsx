@@ -12,7 +12,7 @@ import css from './OnboardingSurface.module.css'
  * @param props.exiting - reveal the application while the owner retains the stage for its 180ms exit.
  * @returns the overlay tree.
  */
-export function OnboardingSurface({ children, exiting = false }: { children: ReactNode; exiting?: boolean }) {
+export function OnboardingSurface({ children, exiting = false }: { children?: ReactNode; exiting?: boolean }) {
   const rootState = useRef<{ element: HTMLElement; opacity: string } | null>(null)
   useLayoutEffect(() => {
     const appRoot = document.getElementById('root')

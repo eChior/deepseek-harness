@@ -119,16 +119,19 @@ export function DesktopOnboarding({
   }, [complete, go, progress.purpose])
   const continueFromPurpose = useCallback((): void => { click('next'); purposeNext() }, [click, purposeNext])
   const finishFromProcess = useCallback((): void => { click('next'); void complete('completed') }, [click, complete])
-  if (state.visible && state.status === 'loading') return <OnboardingSurface>
-    <div className={css.loading} role="status">{t('onboardingLoading')}</div>
-  </OnboardingSurface>
+  const startOnboarding = useCallback((): void => { click('next'); go('purpose') }, [click, go])
+  const continueFromCredit = useCallback((): void => { click('continue'); go('purpose') }, [click, go])
+  const rechargeFromCredit = useCallback((): void => { click('charge'); recharge() }, [click, recharge])
+  const laterFromCredit = useCallback((): void => { click('later'); later() }, [click, later])
+  if (state.visible && state.status === 'loading') return <OnboardingSurface />
   if (!state.visible || pageName === undefined) return null
   return <>
     <OnboardingSurface exiting={exiting}>
       <section key={step} ref={page} className={`${css.page} ${dialog !== null ? css.blurred : ''}`} data-desktop-onboarding={step} lang={locale} aria-labelledby="desktop-onboarding-title" aria-busy={busy}>
-        {step === 'welcome' && <OnboardingWelcomeStep t={t} locale={locale} colorScheme={colorScheme} heading={heading} busy={busy} onStart={() => { click('next'); go('purpose') }} />}
+        {step === 'welcome' && <OnboardingWelcomeStep t={t} locale={locale} colorScheme={colorScheme} heading={heading} busy={busy} onStart={startOnboarding} />}
         {step === 'credit' && <OnboardingCreditStep t={t} locale={locale} colorScheme={colorScheme} heading={heading} busy={busy}
-          funded={state.creditFunded} canRecharge={canRecharge} onContinue={() => { click('continue'); go('purpose') }} onRecharge={() => { click('charge'); recharge() }} onLater={() => { click('later'); later() }} />}
+          funded={state.creditFunded} canRecharge={canRecharge} onContinue={continueFromCredit}
+          onRecharge={rechargeFromCredit} onLater={laterFromCredit} />}
         {step === 'purpose' && <OnboardingPurposeStep t={t} heading={heading} busy={busy} purpose={progress.purpose}
           onSelect={onPurposeSelect} onContinue={continueFromPurpose} />}
         {step === 'process' && <OnboardingProcessStep t={t} heading={heading} busy={busy} process={progress.process}
