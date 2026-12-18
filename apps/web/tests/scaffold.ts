@@ -313,10 +313,9 @@ export interface LaunchOptions {
   /** Enable the real Open In rows with deterministic launch-environment facts. */
   openInAppEnvironment?: LaunchEnvironmentSnapshot
   /**
-   * Keep native computer use at its shipped default. The shipped default
-   * enables it on macOS and Windows, so ordinary scenarios pin the `ui-cua`
-   * switch off as a deployment default, which a scenario's own settings write
-   * still overrides.
+   * Keep native computer use at its shipped default (off). Ordinary scenarios
+   * pin the `ui-cua` switch off as a deployment default, which a scenario's own
+   * settings write still overrides.
    */
   computerUse?: true
   /** Keep the shipped personalized recommendation rows, whose two card skills enter the model-visible skill catalog. */

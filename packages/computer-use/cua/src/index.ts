@@ -635,7 +635,7 @@ export interface Config {
 }
 /** Expose the switches through the standard profile configuration form. */
 export const Config = Schema.object({
-  // [win7] Off on Windows 7 without .NET Framework 4.8 (see default-enabled.ts).
+  // Default off (see default-enabled.ts); enable per profile in the built-in plugin settings.
   enabled: Schema.boolean().default(enabledByDefault()).volatile(),
   blockSystemInput: Schema.boolean().default(true).volatile(),
   blockPreview: Schema.boolean().default(false).volatile(),

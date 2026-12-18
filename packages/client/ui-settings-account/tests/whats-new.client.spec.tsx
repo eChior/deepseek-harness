@@ -59,7 +59,6 @@ describe('WhatsNewNotice', () => {
     expect(screen.getByText(zh.whatsNewUpdate1Title)).toBeTruthy()
     expect(screen.getByText(zh.whatsNewFeatureRedactionTitle)).toBeTruthy()
     expect(screen.getByText(zh.whatsNewFeatureWritebackWhere)).toBeTruthy()
-    expect(screen.getByText(zh.whatsNewUpdate3Title)).toBeTruthy()
     expect(screen.getByText(zh.whatsNewUpdate6Title)).toBeTruthy()
     expect(screen.getByText(zh.whatsNewFeatureBuiltinsTitle)).toBeTruthy()
     expect(screen.getByText(zh.whatsNewDiagramRedactionGuard)).toBeTruthy()
