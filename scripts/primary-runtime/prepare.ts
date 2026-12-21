@@ -162,6 +162,29 @@ export function primaryRuntimePythonPackages(
   return { ...runtimeLock.pythonPackages, ...(includeWin7 && 'pythonPackages' in artifact ? artifact.pythonPackages : {}) }
 }
 
+function normalizeDistributionName(name: string): string {
+  return name.toLowerCase().replace(/[-_.]+/gu, '-')
+}
+
+/**
+ * Locked wheels whose distributions the selected runtime installs. Windows 7-only PDF wheels
+ * are admitted only when `includeWin7` is true, keeping standard Windows payloads free of them.
+ * @param target - Runtime target.
+ * @param runtimeLock - Locked interpreter and wheel inputs.
+ * @param includeWin7 - Include the Windows 7-only PDF wheels when true.
+ * @returns Locked wheel records in extraction order.
+ */
+export function primaryRuntimeWheels(
+  target: PrimaryRuntimeTarget, runtimeLock: typeof lock = lock, includeWin7 = false,
+) {
+  const declared = new Set(Object.keys(primaryRuntimePythonPackages(target, runtimeLock, includeWin7)).map(normalizeDistributionName))
+  return [...runtimeLock.targets[target].wheels, ...runtimeLock.wheels]
+    .filter((wheel) => {
+      const name = basename(new URL(wheel.url).pathname).split('-')[0] ?? ''
+      return declared.has(normalizeDistributionName(name))
+    })
+}
+
 /**
  * Locate a locked wheel. An entry with `win7Shim` is a Windows 7 rebuild of the PyPI wheel at its URL: its native
  * code imports Windows 8+ functions through the named shim DLL, which the rebuild carries (dsh-win7's
@@ -311,8 +334,7 @@ export async function preparePrimaryRuntime(options: PreparePrimaryRuntimeOption
       pythonPackages: primaryRuntimePythonPackages(target, lock, includeWin7),
     }
     const entries = workspaceDependencyPaths(output, manifest)
-    for (const wheel of [...lock.targets[target].wheels, ...lock.wheels]) {
-      if (!includeWin7 && 'win7Shim' in wheel) continue
+    for (const wheel of primaryRuntimeWheels(target, lock, includeWin7)) {
       await unpackPrimaryRuntimeWheel(await primaryRuntimeWheelArchive(wheel, paths.downloads), entries.pythonPackages)
     }
     pruneInterpreter(join(dependencies, 'python'))

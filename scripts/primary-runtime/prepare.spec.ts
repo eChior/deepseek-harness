@@ -6,7 +6,7 @@ import { basename, join } from 'node:path'
 import { zipSync } from 'fflate'
 import { expect, it } from 'vitest'
 import {
-  downloadPrimaryRuntimeAsset, primaryRuntimePayloadDigest, primaryRuntimePythonPackages, primaryRuntimeWheelArchive,
+  downloadPrimaryRuntimeAsset, primaryRuntimePayloadDigest, primaryRuntimePythonPackages, primaryRuntimeWheelArchive, primaryRuntimeWheels,
   prunePnpmForeignNativePackages, smokePrimaryRuntime, unpackPrimaryRuntimeWheel,
 } from './prepare.ts'
 import lock from './lock.json' with { type: 'json' }
@@ -61,6 +61,13 @@ it('adds the Windows 7 PDF libraries to win-x64 alone', () => {
   changed.targets['win-x64'].pythonPackages.pdfplumber = '0.11.9'
   expect(primaryRuntimePayloadDigest('win-x64', changed, '11.7.0')).not.toBe(primaryRuntimePayloadDigest('win-x64', lock, '11.7.0'))
   expect(primaryRuntimePayloadDigest('mac-arm64', changed, '11.7.0')).toBe(primaryRuntimePayloadDigest('mac-arm64', lock, '11.7.0'))
+})
+
+it('installs the Windows 7 PDF wheels only in a Windows 7 runtime', () => {
+  const base = primaryRuntimeWheels('win-x64')
+  const win7 = primaryRuntimeWheels('win-x64', lock, true)
+  expect(win7.length - base.length).toBe(18)
+  expect(base.every(wheel => !('win7Shim' in wheel))).toBe(true)
 })
 
 it('locks the Windows 7 shim rebuilds by digest and takes them only from DSH_WIN7_PYTHON_WHEELS', async () => {
