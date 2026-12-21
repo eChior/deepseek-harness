@@ -1,7 +1,86 @@
+diff --git a/lib/client.js b/lib/client.js
+index 345fe80..149e2d0 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -20912,6 +20912,11 @@ window.__ModuleLoader__.load({
+ 		  conversationFileView: 'window', fileDoubleClick: 'preview', bottomPreviewMode: 'click',
+ 		};
+ 		
++		// An untouched profile starts on the session-side reading preset; the 默认 preset stays selectable.
++		const initialFileOpenSettings = {
++		  conversationFileView: 'full', fileDoubleClick: 'sidebar', bottomPreviewMode: 'open',
++		};
++		
+ 		const fileOpenPresets = [
+ 		  {
+ 		    label: '默认',
+@@ -20967,18 +20972,18 @@ window.__ModuleLoader__.load({
+ 		  const fileGutter = value?.fileGutter;
+ 		  return {
+ 		    tabScope: Object.hasOwn(tabScopes, value?.tabScope) ? value.tabScope : 'global',
+-		    conversationFileView: Object.hasOwn(conversationFileViews, value?.conversationFileView) ? value.conversationFileView : defaultFileOpenSettings.conversationFileView,
++		    conversationFileView: Object.hasOwn(conversationFileViews, value?.conversationFileView) ? value.conversationFileView : initialFileOpenSettings.conversationFileView,
+ 		    previewFloatPercent: Number.isInteger(previewFloatPercent) && previewFloatPercent >= 10 && previewFloatPercent <= 100
+ 		      ? previewFloatPercent : previewFloatBlurPercent,
+ 		    fileDoubleClick: Object.hasOwn(fileDoubleClickActions, value?.fileDoubleClick)
+-		      ? value.fileDoubleClick : defaultFileOpenSettings.fileDoubleClick,
++		      ? value.fileDoubleClick : initialFileOpenSettings.fileDoubleClick,
+ 		    quickFloatMinimize: Object.hasOwn(quickFloatMinimizeActions, value?.quickFloatMinimize) ? value.quickFloatMinimize : 'blank',
+-		    motionEnabled: value?.motionEnabled !== false,
++		    motionEnabled: value?.motionEnabled === true,
+ 		    initialSidebarPercent: Number.isInteger(Number(value?.initialSidebarPercent)) && Number(value.initialSidebarPercent) >= 15 && Number(value.initialSidebarPercent) <= 80
+ 		      ? Number(value.initialSidebarPercent) : 30,
+ 		    fileGutter: Number.isInteger(fileGutter) && fileGutter >= fileGutterRange.min && fileGutter <= fileGutterRange.max
+ 		      ? fileGutter : fileGutterRange.defaultValue,
+-		    bottomPreviewMode: Object.hasOwn(bottomPreviewModes, value?.bottomPreviewMode) ? value.bottomPreviewMode : defaultFileOpenSettings.bottomPreviewMode,
++		    bottomPreviewMode: Object.hasOwn(bottomPreviewModes, value?.bottomPreviewMode) ? value.bottomPreviewMode : initialFileOpenSettings.bottomPreviewMode,
+ 		    workspaceTabsAutoCollapse: value?.workspaceTabsAutoCollapse !== false,
+ 		    favoritesDisplay: Object.hasOwn(buttonDisplays, value?.favoritesDisplay) ? value.favoritesDisplay : 'auto',
+ 		    workspaceButtonDisplay: Object.hasOwn(buttonDisplays, value?.workspaceButtonDisplay) ? value.workspaceButtonDisplay : 'auto',
+diff --git a/src/client/preferences.js b/src/client/preferences.js
+index bf5d242..cfd6063 100644
+--- a/src/client/preferences.js
++++ b/src/client/preferences.js
+@@ -42,6 +42,11 @@ const defaultFileOpenSettings = {
+   conversationFileView: 'window', fileDoubleClick: 'preview', bottomPreviewMode: 'click',
+ };
+ 
++// An untouched profile starts on the session-side reading preset; the 默认 preset stays selectable.
++const initialFileOpenSettings = {
++  conversationFileView: 'full', fileDoubleClick: 'sidebar', bottomPreviewMode: 'open',
++};
++
+ export const fileOpenPresets = [
+   {
+     label: '默认',
+@@ -97,18 +102,18 @@ function normalize(value) {
+   const fileGutter = value?.fileGutter;
+   return {
+     tabScope: Object.hasOwn(tabScopes, value?.tabScope) ? value.tabScope : 'global',
+-    conversationFileView: Object.hasOwn(conversationFileViews, value?.conversationFileView) ? value.conversationFileView : defaultFileOpenSettings.conversationFileView,
++    conversationFileView: Object.hasOwn(conversationFileViews, value?.conversationFileView) ? value.conversationFileView : initialFileOpenSettings.conversationFileView,
+     previewFloatPercent: Number.isInteger(previewFloatPercent) && previewFloatPercent >= 10 && previewFloatPercent <= 100
+       ? previewFloatPercent : previewFloatBlurPercent,
+     fileDoubleClick: Object.hasOwn(fileDoubleClickActions, value?.fileDoubleClick)
+-      ? value.fileDoubleClick : defaultFileOpenSettings.fileDoubleClick,
++      ? value.fileDoubleClick : initialFileOpenSettings.fileDoubleClick,
+     quickFloatMinimize: Object.hasOwn(quickFloatMinimizeActions, value?.quickFloatMinimize) ? value.quickFloatMinimize : 'blank',
+-    motionEnabled: value?.motionEnabled !== false,
++    motionEnabled: value?.motionEnabled === true,
+     initialSidebarPercent: Number.isInteger(Number(value?.initialSidebarPercent)) && Number(value.initialSidebarPercent) >= 15 && Number(value.initialSidebarPercent) <= 80
+       ? Number(value.initialSidebarPercent) : 30,
+     fileGutter: Number.isInteger(fileGutter) && fileGutter >= fileGutterRange.min && fileGutter <= fileGutterRange.max
+       ? fileGutter : fileGutterRange.defaultValue,
+-    bottomPreviewMode: Object.hasOwn(bottomPreviewModes, value?.bottomPreviewMode) ? value.bottomPreviewMode : defaultFileOpenSettings.bottomPreviewMode,
++    bottomPreviewMode: Object.hasOwn(bottomPreviewModes, value?.bottomPreviewMode) ? value.bottomPreviewMode : initialFileOpenSettings.bottomPreviewMode,
+     workspaceTabsAutoCollapse: value?.workspaceTabsAutoCollapse !== false,
+     favoritesDisplay: Object.hasOwn(buttonDisplays, value?.favoritesDisplay) ? value.favoritesDisplay : 'auto',
+     workspaceButtonDisplay: Object.hasOwn(buttonDisplays, value?.workspaceButtonDisplay) ? value.workspaceButtonDisplay : 'auto',
 diff --git a/src/host/files.js b/src/host/files.js
+index cca19e3..0421a05 100644
 --- a/src/host/files.js
 +++ b/src/host/files.js
-@@ -11,6 +11,7 @@
+@@ -11,6 +11,7 @@ import { audioType } from '../audio-types.js';
  import { isWindowsBatch, pathKey, underPath } from '../ui/navigation.js';
  import { registerPdfAssets } from './pdf-assets.js';
  import { windowsFileOperation } from './shell-files.js';
@@ -9,7 +88,7 @@ diff --git a/src/host/files.js b/src/host/files.js
  import { macFileOperation } from './mac-files.js';
  import { createLinuxFileOperations, scanLinuxRoots } from './linux-files.js';
  
-@@ -178,21 +179,26 @@
+@@ -178,21 +179,26 @@ function decodeTextWindow(data, labels, offset, eof) {
  }
  
  export async function scanWindowsDrives(run = execute) {
@@ -24,10 +103,6 @@ diff --git a/src/host/files.js b/src/host/files.js
 -    }
 -    if (error.code === 'ENOENT' || error.code === 'EACCES' || error.code === 'EPERM') {
 -      throw new BrowseError('无法启动 Windows PowerShell，请检查安装和执行权限', 503);
--    }
--    throw new BrowseError('无法获取本机盘符，请检查 Windows PowerShell 是否可用', 503);
--  });
--  return stdout.split(/\r?\n/).map(line => line.trim()).filter(line => /^[a-z]:\\$/i.test(line)).sort();
 +  // Prefer pwsh (PowerShell 7+, including the dsh-win7 bundled copy); keep Windows PowerShell as fallback.
 +  let failure;
 +  for (const powershell of existingPowerShellCandidates()) {
@@ -38,7 +113,10 @@ diff --git a/src/host/files.js b/src/host/files.js
 +      return stdout.split(/\r?\n/).map(line => line.trim()).filter(line => /^[a-z]:\\$/i.test(line)).sort();
 +    } catch (error) {
 +      failure = error;
-+    }
+     }
+-    throw new BrowseError('无法获取本机盘符，请检查 Windows PowerShell 是否可用', 503);
+-  });
+-  return stdout.split(/\r?\n/).map(line => line.trim()).filter(line => /^[a-z]:\\$/i.test(line)).sort();
 +  }
 +  if (failure && failure.killed && failure.signal === 'SIGTERM') {
 +    throw new BrowseError('获取本机盘符超时（15 秒），请重试', 503);
@@ -52,6 +130,7 @@ diff --git a/src/host/files.js b/src/host/files.js
  function createDiskAccess() {
 diff --git a/src/host/powershell.js b/src/host/powershell.js
 new file mode 100644
+index 0000000..acd901f
 --- /dev/null
 +++ b/src/host/powershell.js
 @@ -0,0 +1,65 @@
@@ -121,6 +200,7 @@ new file mode 100644
 +  return reachable.length > 0 ? reachable : [legacy];
 +}
 diff --git a/src/host/shell-files.js b/src/host/shell-files.js
+index eec20f1..54c5a4e 100644
 --- a/src/host/shell-files.js
 +++ b/src/host/shell-files.js
 @@ -1,7 +1,7 @@
@@ -132,7 +212,7 @@ diff --git a/src/host/shell-files.js b/src/host/shell-files.js
  
  const helper = fileURLToPath(new URL('./ExplorerShell.cs', import.meta.url));
  const script = String.raw`
-@@ -79,7 +79,8 @@
+@@ -79,7 +79,8 @@ const encoded = Buffer.from(script, 'utf16le').toString('base64');
  let worker;
  
  function startWorker() {
@@ -142,3 +222,29 @@ diff --git a/src/host/shell-files.js b/src/host/shell-files.js
    const child = spawn(powershell, ['-NoProfile', '-NonInteractive', '-STA', '-EncodedCommand', encoded], {
      windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, DSH_EXPLORER_SHELL: helper },
    });
+diff --git a/tests/file-open-preferences.test.mjs b/tests/file-open-preferences.test.mjs
+index 6e271c9..67404ec 100644
+--- a/tests/file-open-preferences.test.mjs
++++ b/tests/file-open-preferences.test.mjs
+@@ -29,13 +29,15 @@ test('file gutter defaults, bounds and saved values are independent of opening p
+   }
+ });
+ 
+-test('fresh settings match the first window preset while browse still opens files externally', t => {
++test('fresh settings match the session-side reading preset while browse still opens files externally', t => {
+   const preferences = openPreferences(t);
+-  const [first, browse] = fileOpenPresets;
+-  assert.equal(matchingFileOpenPreset(preferences.get()), first);
+-  assert.equal(first.label, '默认');
+-  assert.equal(first.description, '适合大多数工作和文件内容都在dsh中完成的用户。');
+-  assert.deepEqual(first.settings, { conversationFileView: 'window', fileDoubleClick: 'preview', bottomPreviewMode: 'click' });
++  const [defaultPreset, browse, sessionSide] = fileOpenPresets;
++  assert.equal(matchingFileOpenPreset(preferences.get()), sessionSide);
++  assert.equal(preferences.get().motionEnabled, false);
++  assert.equal(defaultPreset.label, '默认');
++  assert.equal(sessionSide.label, '会话旁阅读');
++  assert.equal(sessionSide.description, '点会话文件或双击列表文件，都在右侧栏阅读。');
++  assert.deepEqual(sessionSide.settings, { conversationFileView: 'full', fileDoubleClick: 'sidebar', bottomPreviewMode: 'open' });
+   assert.equal(browse.label, '浏览后细看');
+   assert.equal(browse.description, '适合大多数文件内容不需要在dsh里查看的用户。');
+   assert.deepEqual(fileOpenPresets.map(preset => preset.settings.fileDoubleClick),

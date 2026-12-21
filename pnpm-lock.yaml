@@ -23,7 +23,7 @@ patchedDependencies:
   app-builder-lib@26.17.0: b70dc2a2a78ffabb80a4f14fafc7c103237f2b0a207e1f296fa1c1387ea29348
   dsh-think-zh@1.1.2: b24c990f6d0f944ead45e793b32d0b71245a8dcef34481d0861ee8186b3541fe
   dsh-weknora-panel@1.2.1: 79fa1249f3514277e68ae17b0f7857cbcd6f0be0ba14449878a6b0eb361641ff
-  dsh-workspace-explorer@1.4.2: 93144680a558f239477c1c39a3133727192de9d6c0935a859439e4f416accbbd
+  dsh-workspace-explorer@1.4.2: 474bfa07a6d0687f17a3640569c02b3362633e31401ff24636a966f31f095346
   exceljs@4.4.0: c1bf8ac8f319dab382f08e3a669b715e691d46c703ac5a4163eb383fbedd1d48
   lexical@0.49.0: 54c4413db208cf234cb68c6a837f2523d3b319aa17911f1da385af08362e1356
   mdast-util-gfm-autolink-literal@2.0.1: 7fa6fc7927128a45c3f148d31faf388806895e2de39c14a144200edbc1e7aaa0
@@ -4313,7 +4313,7 @@ importers:
         version: https://codeload.github.com/eChior/dsh-weknora-panel/tar.gz/358e6ff2eb062b75f591b6047749af75ad09ba5e(patch_hash=79fa1249f3514277e68ae17b0f7857cbcd6f0be0ba14449878a6b0eb361641ff)
       dsh-workspace-explorer:
         specifier: 1.4.2
-        version: 1.4.2(patch_hash=93144680a558f239477c1c39a3133727192de9d6c0935a859439e4f416accbbd)
+        version: 1.4.2(patch_hash=474bfa07a6d0687f17a3640569c02b3362633e31401ff24636a966f31f095346)
       dshmarket:
         specifier: 1.88.7
         version: 1.88.7(@deepseek-ai/cordis@vendor+cordis)(@deepseek-ai/dsh-settings@packages+settings+settings)(@deepseek-ai/schemastery@vendor+schemastery)
@@ -43313,7 +43313,7 @@ snapshots:
       docx-preview: 0.4.1
       xlsx: 0.18.5
 
-  dsh-workspace-explorer@1.4.2(patch_hash=93144680a558f239477c1c39a3133727192de9d6c0935a859439e4f416accbbd): {}
+  dsh-workspace-explorer@1.4.2(patch_hash=474bfa07a6d0687f17a3640569c02b3362633e31401ff24636a966f31f095346): {}
 
   dshmarket@1.88.7(@deepseek-ai/cordis@vendor+cordis)(@deepseek-ai/dsh-settings@packages+settings+settings)(@deepseek-ai/schemastery@vendor+schemastery):
     dependencies:
