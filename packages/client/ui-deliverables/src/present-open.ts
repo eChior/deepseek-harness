@@ -10,6 +10,11 @@ import type { SessionId, SessionSeq } from '@deepseek-ai/dsh-session'
 import { CHANGES_DIFF_PATH, CHANGES_OPEN_PATH, CHANGED_FILES_PATH, type ChangesSummary } from './changes.ts'
 import { isPresentedData, isPresentedFile, PRESENT_OPEN_PATH, PRESENT_HOST_PATH, type PresentedHost } from './presented.ts'
 
+/** Windows Host paths are case-insensitive; POSIX compares exactly. */
+function sameVerifiedPath(left: string, right: string): boolean {
+  return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right
+}
+
 /**
  * Register the deliverables routes inside Connection's authentication fence:
  * desktop metadata, change summaries and comparisons, declared-file actions,
@@ -86,9 +91,9 @@ async function readTarget(ctx: Context, request: Request, id: string, seq: numbe
 async function openVerified(ctx: Context, request: Request, path: string, action: 'open' | 'reveal'): Promise<Response> {
   const { fs } = ctx
   const mapped = fs.processPathFromHostPath(path)
-  if (mapped === undefined || fs.processPath(await fs.resolve(mapped, { signal: request.signal })) !== path) {
-    return new Response('Path has no verified Host path.', { status: 422 })
-  }
+  if (mapped === undefined) return new Response('Path has no verified Host path.', { status: 422 })
+  const resolved = fs.processPath(await fs.resolve(mapped, { signal: request.signal }))
+  if (!sameVerifiedPath(resolved, path)) return new Response('Path has no verified Host path.', { status: 422 })
   request.signal.throwIfAborted()
   if (request.method === 'GET') {
     return Response.json(await ctx.desktopFiles.applications({ path }, request.signal),

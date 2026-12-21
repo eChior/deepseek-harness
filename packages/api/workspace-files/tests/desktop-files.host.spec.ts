@@ -1,4 +1,6 @@
-import { resolve } from 'node:path'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import * as nativeCommand from '@deepseek-ai/dsh-native-command'
 import { Context } from '@deepseek-ai/cordis'
 import FsLocal from '@deepseek-ai/dsh-fs-local'
@@ -247,5 +249,22 @@ it('returns bounded query failures and classifies cancellation through the Remot
   })
   await expect(remote.applications({ path: '/file.mp3' }, lifetime.signal)).resolves.toMatchObject({
     ok: false, error: { code: 'gateway/cancelled' },
+  })
+})
+
+describe('desktopFiles/open Windows path matching', () => {
+  it.runIf(process.platform === 'win32')('accepts Host paths whose casing differs from the real filesystem', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'dsh-desktop-files-case-'))
+    onTestFinished(() => { rmSync(directory, { recursive: true, force: true }) })
+    const file = join(directory, 'Report.txt')
+    writeFileSync(file, 'x')
+    const actual = realpathSync(file)
+    const casing = actual.toLowerCase()
+    expect(casing).not.toBe(actual)
+    const ctx = await context()
+    const openPath = vi.fn((_path: string, _signal: AbortSignal) => Promise.resolve())
+    const remote = createDesktopRemote(ctx, { openPath })
+    await expect(remote.open({ path: casing })).resolves.toEqual({ ok: true, value: { opened: true } })
+    expect(openPath).toHaveBeenCalledWith(resolve(casing), expect.any(AbortSignal))
   })
 })

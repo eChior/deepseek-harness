@@ -8,6 +8,11 @@ import type { NativeFileApplication } from '@deepseek-ai/dsh-native-command/type
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { DesktopFileOpenRequest, DesktopFileOpenValue } from './types.ts'
 
+/** Windows Host paths are case-insensitive; POSIX compares exactly. */
+function sameVerifiedPath(left: string, right: string): boolean {
+  return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right
+}
+
 declare module '@deepseek-ai/cordis' {
   interface Context {
     /** Verified file-opening actions on the serving desktop. */
@@ -130,7 +135,9 @@ export class DesktopFiles extends TypertRemoteService {
     const hostPath = resolve(path)
     const { fs } = this.ctx
     const mapped = fs.processPathFromHostPath(hostPath)
-    if (mapped === undefined || fs.processPath(await fs.resolve(mapped, { signal })) !== hostPath) {
+    if (mapped === undefined) throw new RemoteError('gateway/bad-request', 'Path has no verified Host path', {})
+    const resolved = fs.processPath(await fs.resolve(mapped, { signal }))
+    if (!sameVerifiedPath(resolved, hostPath)) {
       throw new RemoteError('gateway/bad-request', 'Path has no verified Host path', {})
     }
     signal.throwIfAborted()

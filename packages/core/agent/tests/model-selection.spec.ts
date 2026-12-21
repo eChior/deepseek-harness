@@ -287,3 +287,24 @@ describe('installModelSelection()', () => {
     })
   })
 })
+
+describe('Legacy model route aliases', () => {
+  const legacy = { provider: 'qwen', model: 'deepseek-v4.1-flash-1017' }
+  const current = { provider: 'qwen', model: 'deepseek-v4.1-flash-1214' }
+
+  it('projects a stored legacy selection onto the current model route', async () => {
+    const h = await harness()
+    h.session.append('model/selection', legacy)
+    expect(h.state()).toEqual({ lastUsed: null, pending: current })
+    expect(h.current()).toEqual(current)
+    expect(h.ctx.sessionProjections.getProjections(h.session).values.modelSelection)
+      .toEqual({ lastUsed: null, next: current })
+  })
+
+  it('resolves a legacy request header to the current route while preserving explicit effort', async () => {
+    const h = await harness()
+    h.header({ ...legacy, reasoningEffort: brandString<ReasoningEffortId>('high') })
+    expect(h.state()).toEqual({ lastUsed: { ...current, reasoningEffort: 'high' }, pending: null })
+    expect(h.current()).toEqual({ ...current, reasoningEffort: 'high' })
+  })
+})

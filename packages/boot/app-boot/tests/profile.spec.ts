@@ -918,4 +918,16 @@ describe('a profile an earlier build created', () => {
     expect(readFileSync(path, 'utf8')).toBe('{ not json')
     rmSync(home, { recursive: true, force: true })
   })
+
+  it('migrates a saved legacy default model override while loading the profile', () => {
+    const dir = join(tmp(), 'profile-default-model')
+    const anchor = stageInstallation({ '@deepseek-ai/dsh-web-app': { patch: '[]' } })
+    initProfile(dir, ['@deepseek-ai/dsh-web-app'])
+    writeFileSync(join(dir, PROFILE_PATCH_FILENAME), '- id: agent-default-model\n  name: "@deepseek-ai/dsh-agent-default-model"\n  config:\n    provider: qwen\n    model: deepseek-v4.1-flash-1017\n')
+    loadProfileDirectory('t', dir, anchor)
+    const text = readFileSync(join(dir, PROFILE_PATCH_FILENAME), 'utf8')
+    expect(text).toContain('model: deepseek-v4.1-flash-1214')
+    expect(text).toContain('reasoningEffort: low')
+  })
+
 })

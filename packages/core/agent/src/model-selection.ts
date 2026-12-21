@@ -34,6 +34,19 @@ function toSelection(provider: string, model: string, reasoningEffort: Reasoning
   return { provider, model, ...reasoningEffort === undefined ? {} : { reasoningEffort } }
 }
 
+/** Model ids the deployment renamed to a successor; old session logs keep the former id. */
+const LEGACY_ROUTE_ALIASES: Readonly<Record<string, string>> = {
+  'qwen/deepseek-v4.1-flash-1017': 'qwen/deepseek-v4.1-flash-1214',
+}
+
+/** Rewrite a recorded selection onto its current route alias, if one exists. */
+function canonicalSelection(selection: ModelSelection): ModelSelection {
+  const target = LEGACY_ROUTE_ALIASES[`${selection.provider}/${selection.model}`]
+  if (target === undefined) return selection
+  const slash = target.indexOf('/')
+  return { ...selection, provider: target.slice(0, slash), model: target.slice(slash + 1) }
+}
+
 /**
  * Compare provider and model without comparing reasoning effort.
  * @param left - first selection.
@@ -57,7 +70,8 @@ function sameModelSelection(left: ModelSelection | null, right: ModelSelection |
 
 /** Selection a recorded request used, omitting an effort the adapter defaulted. */
 function selectionOfHeader({ config, adapterDefaults }: EpochHeader): ModelSelection {
-  return toSelection(config.provider, config.model, adapterDefaults?.reasoningEffort === true ? undefined : config.reasoningEffort)
+  const effort = adapterDefaults?.reasoningEffort === true ? undefined : config.reasoningEffort
+  return canonicalSelection(toSelection(config.provider, config.model, effort))
 }
 
 const selectionSchema = z.object({
@@ -77,7 +91,8 @@ export const modelSelectionProjectionDefinition: Required<ProjectionDefinition<'
   init: () => ({ lastUsed: null, pending: null }),
   apply: (state, event) => {
     if (event.type === 'model/selection') {
-      return sameModelSelection(state.pending, event.data) ? state : { ...state, pending: event.data }
+      const next = canonicalSelection(event.data)
+      return sameModelSelection(state.pending, next) ? state : { ...state, pending: next }
     }
     if (event.type !== 'request/header') return state
     const lastUsed = selectionOfHeader(event.data.header)
@@ -86,7 +101,11 @@ export const modelSelectionProjectionDefinition: Required<ProjectionDefinition<'
   },
   wire: {
     viewSchema: z.object({ lastUsed: selectionSchema, next: selectionSchema }),
-    view: state => ({ lastUsed: state.lastUsed, next: state.pending ?? state.lastUsed }),
+    view: (state) => {
+      const lastUsed = state.lastUsed === null ? null : canonicalSelection(state.lastUsed)
+      const next = state.pending ?? state.lastUsed
+      return { lastUsed, next: next === null ? null : canonicalSelection(next) }
+    },
   },
 }
 
@@ -107,17 +126,19 @@ export class AgentModel implements Model {
     const recorded = this.recordedSelection()
     if (recorded !== null) return { ...recorded }
     const { provider, model, reasoningEffort } = this.options
-    return provider && model ? toSelection(provider, model, reasoningEffort) : undefined
+    return provider && model ? canonicalSelection(toSelection(provider, model, reasoningEffort)) : undefined
   }
 
   select(selection: Readonly<ModelSelection>): void {
-    if (sameModelSelection(this.recordedSelection(), selection)) return
-    this.session.append('model/selection', toSelection(selection.provider, selection.model, selection.reasoningEffort))
+    const next = canonicalSelection(toSelection(selection.provider, selection.model, selection.reasoningEffort))
+    if (sameModelSelection(this.recordedSelection(), next)) return
+    this.session.append('model/selection', next)
   }
 
   private recordedSelection(): ModelSelection | null {
     const state = this.readState()
-    return state.pending ?? state.lastUsed
+    const recorded = state.pending ?? state.lastUsed
+    return recorded === null ? null : canonicalSelection(recorded)
   }
 }
 
