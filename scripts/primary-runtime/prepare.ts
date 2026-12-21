@@ -152,11 +152,14 @@ async function unpackPython(target: PrimaryRuntimeTarget, dependencies: string, 
  * newest releases do not cover every target.
  * @param target - Runtime target.
  * @param runtimeLock - Locked interpreter and wheel inputs.
+ * @param includeWin7 - Include the Windows 7-only PDF distributions when true.
  * @returns Distribution names and versions recorded in runtime.json.
  */
-export function primaryRuntimePythonPackages(target: PrimaryRuntimeTarget, runtimeLock: typeof lock = lock): Record<string, string> {
+export function primaryRuntimePythonPackages(
+  target: PrimaryRuntimeTarget, runtimeLock: typeof lock = lock, includeWin7 = false,
+): Record<string, string> {
   const artifact = runtimeLock.targets[target]
-  return { ...runtimeLock.pythonPackages, ...('pythonPackages' in artifact ? artifact.pythonPackages : {}) }
+  return { ...runtimeLock.pythonPackages, ...(includeWin7 && 'pythonPackages' in artifact ? artifact.pythonPackages : {}) }
 }
 
 /**
@@ -187,17 +190,18 @@ export async function primaryRuntimeWheelArchive(
  * @param target - Runtime target whose archives are installed.
  * @param runtimeLock - Locked interpreter and wheel inputs.
  * @param pnpmVersion - Package-manager version copied into the payload.
+ * @param includeWin7 - Include the Windows 7-only rebuilds when true.
  * @returns SHA-256 payload identity for installation reuse.
  */
 export function primaryRuntimePayloadDigest(
-  target: keyof typeof lock.targets, runtimeLock: typeof lock, pnpmVersion: string | undefined,
+  target: keyof typeof lock.targets, runtimeLock: typeof lock, pnpmVersion: string | undefined, includeWin7 = false,
 ): string {
   const { pythonVersion, pythonRelease, nodeVersion, wheels, pythonPackages } = runtimeLock
   // Identity preserves key order within the selected target, wheel records and distribution map, plus wheel-entry order.
   // Bump format when extraction or assembly changes payload bytes without changing locked inputs.
   return createHash('sha256').update(JSON.stringify({
     format: 8, target, pythonVersion, pythonRelease, nodeVersion: pnpmVersion === undefined ? undefined : nodeVersion,
-    artifact: runtimeLock.targets[target], wheels, pythonPackages, pnpm: pnpmVersion,
+    artifact: runtimeLock.targets[target], wheels, pythonPackages, pnpm: pnpmVersion, win7: includeWin7,
   })).digest('hex')
 }
 
@@ -278,6 +282,8 @@ export async function preparePrimaryRuntime(options: PreparePrimaryRuntimeOption
     mkdirSync(dependencies, { recursive: true })
     const platform = target === 'win-x64' ? 'win32' : target.startsWith('linux-') ? 'linux' : 'darwin'
     const arch = target.endsWith('-arm64') ? 'arm64' : 'x64'
+    // Win7 rebuilds carry their own shims and are supplied only when the Win7 build names their directory.
+    const includeWin7 = process.env.DSH_WIN7_PYTHON_WHEELS !== undefined && process.env.DSH_WIN7_PYTHON_WHEELS !== ''
     let pnpmVersion: string | undefined
     if (!options.pythonOnly) {
       const node = join(dependencies, 'node')
@@ -299,13 +305,14 @@ export async function preparePrimaryRuntime(options: PreparePrimaryRuntimeOption
       desktopVersion: options.version,
       platform,
       arch,
-      payloadDigest: primaryRuntimePayloadDigest(target, lock, pnpmVersion),
+      payloadDigest: primaryRuntimePayloadDigest(target, lock, pnpmVersion, includeWin7),
       python: lock.pythonVersion,
       ...(pnpmVersion === undefined ? {} : { node: lock.nodeVersion, pnpm: pnpmVersion }),
-      pythonPackages: primaryRuntimePythonPackages(target),
+      pythonPackages: primaryRuntimePythonPackages(target, lock, includeWin7),
     }
     const entries = workspaceDependencyPaths(output, manifest)
     for (const wheel of [...lock.targets[target].wheels, ...lock.wheels]) {
+      if (!includeWin7 && 'win7Shim' in wheel) continue
       await unpackPrimaryRuntimeWheel(await primaryRuntimeWheelArchive(wheel, paths.downloads), entries.pythonPackages)
     }
     pruneInterpreter(join(dependencies, 'python'))

@@ -26,7 +26,7 @@ it.each(Object.entries(lock.targets))('records every locked wheel distribution a
     const [name, version] = basename(new URL(url).pathname).split('-')
     return [normalize(name!), version] as const
   })
-  const declared = Object.entries(primaryRuntimePythonPackages(target as keyof typeof lock.targets))
+  const declared = Object.entries(primaryRuntimePythonPackages(target as keyof typeof lock.targets, lock, true))
     .map(([name, version]) => [normalize(name), version] as const)
   expect(new Set(distributions.map(([name]) => name)).size).toBe(distributions.length)
   expect(new Set(declared.map(([name]) => name)).size).toBe(declared.length)
@@ -51,11 +51,12 @@ it('locks the Windows 7 Python build of the shared interpreter release', () => {
 })
 
 it('adds the Windows 7 PDF libraries to win-x64 alone', () => {
-  const windows = primaryRuntimePythonPackages('win-x64')
+  const windows = primaryRuntimePythonPackages('win-x64', lock, true)
   for (const name of ['pdfplumber', 'pdfminer.six', 'pymupdf', 'cryptography', 'onnxruntime']) expect(windows).toHaveProperty([name])
+  expect(primaryRuntimePythonPackages('win-x64')).toEqual(lock.pythonPackages)
   // The PDF libraries must not move a shared distribution; pip resolved them against these pins.
   expect(windows).toMatchObject(lock.pythonPackages)
-  for (const target of ['mac-arm64', 'mac-x64', 'linux-x64', 'linux-arm64'] as const) expect(primaryRuntimePythonPackages(target)).toEqual(lock.pythonPackages)
+  for (const target of ['mac-arm64', 'mac-x64', 'linux-x64', 'linux-arm64'] as const) expect(primaryRuntimePythonPackages(target, lock, true)).toEqual(lock.pythonPackages)
   const changed = structuredClone(lock)
   changed.targets['win-x64'].pythonPackages.pdfplumber = '0.11.9'
   expect(primaryRuntimePayloadDigest('win-x64', changed, '11.7.0')).not.toBe(primaryRuntimePayloadDigest('win-x64', lock, '11.7.0'))
