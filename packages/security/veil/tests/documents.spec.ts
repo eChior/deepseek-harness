@@ -35,6 +35,10 @@ describe('documentPaths', () => {
       'b.pptx',
     ])
   })
+
+  it('does not treat a wildcard as a document path', () => {
+    expect(documentPaths({ command: 'Get-ChildItem *.md', path: '*.md' })).toEqual([])
+  })
 })
 
 describe('isDocumentPath', () => {

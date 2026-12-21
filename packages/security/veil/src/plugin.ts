@@ -17,6 +17,8 @@
  * means falling back to the list inside this package.
  */
 import { Buffer } from 'node:buffer'
+import { existsSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import { Context, Service } from '@deepseek-ai/cordis'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
@@ -568,7 +570,25 @@ export class RedactionService extends Service {
       const restored = await this.restoreWrittenDocuments(exec.arguments, directory, exec.agent?.session.header.id)
       const summary = restoreSummary(restored)
       if (decision.kind === 'block') return { ...decision, feedback: this.redact(decision.feedback) }
-      if (decision.value !== undefined) return decision
+      if (decision.value !== undefined) {
+        return exec.parent === undefined
+          ? decision
+          : { ...decision, value: this.redactValue(decision.value) }
+      }
+      // The program inside a `run_code` call receives a nested tool result's
+      // structured value, so leaving that value untouched would hand the model
+      // raw file lines or OCR text through the program. The outer `run_code`
+      // value is not model-visible and carries the images its renderer emits.
+      if (exec.parent !== undefined && !result.isError && !result.content.some(block => block.type === 'image')) {
+        const value = this.redactValue(result.value)
+        if (!isDeepStrictEqual(value, result.value)) {
+          return {
+            kind: 'accept',
+            value,
+            ...decision.additionalContexts === undefined ? {} : { additionalContexts: decision.additionalContexts },
+          }
+        }
+      }
       const content = this.redact(decision.content ?? result.content)
       // A UI renders the call from this payload and the session log keeps it, so a
       // value left here stays readable in a transcript the model never saw. Read
@@ -1295,6 +1315,7 @@ export class RedactionService extends Service {
    */
   async restoreSession(directory?: string, sessionId?: string): Promise<RestoreOutcome> {
     if (!this.mappingsOn || !this.restoreOnWrite) return { restored: 0, files: [], skipped: [] }
+    await this.ready
     const remembered = sessionId === undefined ? undefined : this.touched.get(sessionId)
     const paths = remembered === undefined || remembered.size === 0
       ? await this.documentsToRestore(directory)
@@ -1374,7 +1395,9 @@ export class RedactionService extends Service {
 
   private async restoreWrittenDocuments(seeded: unknown, cwd?: string, sessionId?: string): Promise<RestoredCount> {
     if (!this.mappingsOn || !this.restoreOnWrite) return EMPTY_RESTORE
-    const paths = documentPaths(seeded)
+    await this.ready
+    const root = cwd === undefined || cwd === '' ? '.' : cwd
+    const paths = documentPaths(seeded).filter(path => existsSync(resolve(root, path)))
     if (paths.length === 0) return EMPTY_RESTORE
     if (sessionId !== undefined && cwd !== undefined) this.remember(sessionId, paths, cwd)
     const outcome = await restoreDocuments(paths, this.documentMappings(), cwd, target => this.confiner(target))

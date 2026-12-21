@@ -176,7 +176,7 @@ function collect(value: unknown, into: Set<string>, depth: number, key?: string)
     // shell command, a note) is searched as text.
     const whole = value.trim()
     if (key !== undefined && PATH_KEYS.has(key) && isDocumentPath(whole)) {
-      into.add(whole)
+      if (!/[*?]/.test(whole)) into.add(whole)
       return
     }
     collectFromText(value, into)
@@ -205,7 +205,7 @@ function collectFromText(text: string, into: Set<string>): void {
 
 function addCandidate(candidate: string, into: Set<string>): void {
   const trimmed = candidate.replace(/^[([{]+|[)\]}.,;:!?]+$/gu, '')
-  if (trimmed === '' || !isDocumentPath(trimmed)) return
+  if (trimmed === '' || /[*?]/.test(trimmed) || !isDocumentPath(trimmed)) return
   into.add(trimmed)
 }
 

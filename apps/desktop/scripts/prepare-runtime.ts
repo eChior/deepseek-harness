@@ -151,11 +151,6 @@ async function main(): Promise<void> {
       if (existsSync(join(RUNTIME_ROOT, 'primary-runtime', 'runtime.json'))) {
         rmSync(join(RUNTIME_ROOT, 'pnpm'), { recursive: true, force: true })
       }
-      // The copied tree carries the Win7 third-party skills only; our own office scripts (check_office.py)
-      // ship with the skill package, so lay them over the copy.
-      const officeRequire = createRequire(import.meta.url)
-      cpSync(join(dirname(officeRequire.resolve('@deepseek-ai/dsh-skill-office/package.json')), 'assets'),
-        join(RUNTIME_ROOT, 'office-skills'), { recursive: true, force: true })
       return
     }
     await preparePrimaryRuntime({ deferSmoke: values['defer-primary-runtime-smoke'] })
@@ -170,6 +165,12 @@ async function main(): Promise<void> {
     nodeVersion = await prepareElectron(target)
     await preparePrimary()
   }
+  // Lay our office skill assets (including its document checker) over the
+  // runtime tree on every platform; a copied Win7 tree carries only its
+  // third-party skills.
+  const officeRequire = createRequire(import.meta.url)
+  cpSync(join(dirname(officeRequire.resolve('@deepseek-ai/dsh-skill-office/package.json')), 'assets'),
+    join(RUNTIME_ROOT, 'office-skills'), { recursive: true, force: true })
   let pnpm: string | undefined
   const primaryRuntimeRoot = join(RUNTIME_ROOT, 'primary-runtime')
   if (existsSync(join(primaryRuntimeRoot, 'runtime.json'))) {
