@@ -9,29 +9,44 @@ diff --git a/src/host/files.js b/src/host/files.js
  import { macFileOperation } from './mac-files.js';
  import { createLinuxFileOperations, scanLinuxRoots } from './linux-files.js';
  
-@@ -178,12 +179,20 @@
+@@ -178,21 +179,26 @@
  }
  
- async function scanDrives() {
--  const powershell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+ export async function scanWindowsDrives(run = execute) {
+-  const powershell = win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
    const command = "[System.IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -in 'Fixed','Removable','CDRom','Ram' } | ForEach-Object { $_.Name }";
--  const { stdout } = await execute(powershell, ['-NoProfile', '-NonInteractive', '-Command', command], {
--    windowsHide: true, timeout: 5000, maxBuffer: 8192,
+-  // Windows PowerShell can take more than five seconds to start on a busy machine.
+-  const { stdout } = await run(powershell, ['-NoProfile', '-NonInteractive', '-Command', command], {
+-    windowsHide: true, timeout: 15_000, maxBuffer: 8192,
+-  }).catch(error => {
+-    if (error.killed && error.signal === 'SIGTERM') {
+-      throw new BrowseError('获取本机盘符超时（15 秒），请重试', 503);
+-    }
+-    if (error.code === 'ENOENT' || error.code === 'EACCES' || error.code === 'EPERM') {
+-      throw new BrowseError('无法启动 Windows PowerShell，请检查安装和执行权限', 503);
+-    }
+-    throw new BrowseError('无法获取本机盘符，请检查 Windows PowerShell 是否可用', 503);
 -  });
 -  return stdout.split(/\r?\n/).map(line => line.trim()).filter(line => /^[a-z]:\\$/i.test(line)).sort();
-+  let failure;
 +  // Prefer pwsh (PowerShell 7+, including the dsh-win7 bundled copy); keep Windows PowerShell as fallback.
++  let failure;
 +  for (const powershell of existingPowerShellCandidates()) {
 +    try {
-+      const { stdout } = await execute(powershell, ['-NoProfile', '-NonInteractive', '-Command', command], {
-+        windowsHide: true, timeout: 5000, maxBuffer: 8192,
++      const { stdout } = await run(powershell, ['-NoProfile', '-NonInteractive', '-Command', command], {
++        windowsHide: true, timeout: 15_000, maxBuffer: 8192,
 +      });
 +      return stdout.split(/\r?\n/).map(line => line.trim()).filter(line => /^[a-z]:\\$/i.test(line)).sort();
 +    } catch (error) {
 +      failure = error;
 +    }
 +  }
-+  throw failure ?? new Error('No PowerShell executable is available');
++  if (failure && failure.killed && failure.signal === 'SIGTERM') {
++    throw new BrowseError('获取本机盘符超时（15 秒），请重试', 503);
++  }
++  if (failure && (failure.code === 'ENOENT' || failure.code === 'EACCES' || failure.code === 'EPERM')) {
++    throw new BrowseError('无法启动 Windows PowerShell，请检查安装和执行权限', 503);
++  }
++  throw new BrowseError('无法获取本机盘符，请检查 Windows PowerShell 是否可用', 503);
  }
  
  function createDiskAccess() {
