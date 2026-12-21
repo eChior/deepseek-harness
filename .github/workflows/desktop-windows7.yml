@@ -176,7 +176,7 @@ jobs:
           New-Item -ItemType Directory -Force $root | Out-Null
           $installer = Join-Path $root 'win7.exe'
           Invoke-WebRequest -Headers @{ 'User-Agent' = 'dsh-win7' } -OutFile $installer `
-            -Uri 'https://github.com/factfinding/dsh-win7/releases/download/dsh-v0.3.0-rc.3-win7.1/deepseek-harness-0.3.0-rc.3-win7-x64-unsigned.exe'
+            -Uri 'https://github.com/factfinding/dsh-win7/releases/download/dsh-v0.3.0-rc.4-win7.1/deepseek-harness-0.3.0-rc.4-win7-x64-unsigned.exe'
           $target = Join-Path $root 'pkg'
           $process = Start-Process -FilePath $installer -ArgumentList '/S', "/D=$target" -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "the Windows 7 package exited $($process.ExitCode)" }
