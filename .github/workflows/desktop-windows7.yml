@@ -265,6 +265,8 @@ jobs:
 
       - name: Package Windows x64
         shell: pwsh
+        env:
+          DSH_DESKTOP_UPDATE_CHANNEL: nightly
         # The stamp has to arrive as an argument. `package-target.ts` derives the version it
         # publishes from `--build-version` alone and then overwrites the environment variable with
         # that result, so a stamp living only in `$GITHUB_ENV` never reaches electron-builder: the
