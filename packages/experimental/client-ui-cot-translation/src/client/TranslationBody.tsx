@@ -28,7 +28,7 @@ export type TranslationBodyProps = PropsRuntime<'conversation.chat.reasoning.bod
  * @returns compact Markdown and translation status with a retry action on failure.
  */
 export function TranslationBody(props: TranslationBodyProps) {
-  const { text, running, translate, t, renderFactorySlot } = props
+  const { text, running, transformText, translate, t, renderFactorySlot } = props
   const preferences = props.usePreferences(value => value)
   const locale = props.useTranslationLocale(value => value.active)
   const maxTextChars = props.useTranslationLimit(value => value)
@@ -58,6 +58,9 @@ export function TranslationBody(props: TranslationBodyProps) {
       {state.failed && <><span className={css.failure} role="status">{t('failed')}</span>
         <Button size="sm" variant="ghost" onClick={onRetry}>{t('retry')}</Button></>}
     </div>
-    {renderFactorySlot('conversation.chat.reasoning.content', { text: showOriginal ? text : state.text, running, labels })}
+    {renderFactorySlot('conversation.chat.reasoning.content', {
+      text: showOriginal ? text : state.text, running, labels,
+      ...transformText === undefined ? {} : { transformText },
+    })}
   </div>
 }

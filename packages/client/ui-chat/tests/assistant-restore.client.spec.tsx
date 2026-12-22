@@ -117,5 +117,44 @@ describe('AssistantMarkdown redaction view', () => {
     expect(toggle).not.toBeNull()
     fireEvent.click(toggle!)
     expect(container.textContent).toContain('先确认 红霉素肠溶胶囊 的处方。')
+    expect(painted(container)).toEqual(['红霉素肠溶胶囊'])
+  })
+
+  it('restores and paints a placeholder in the collapsed reasoning summary', () => {
+    const blocks: AssistantBlock[] = [{ kind: 'reasoning', text: '先确认 [产品-1] 的处方。\n\n后面的分析' }]
+    const { container } = render(
+      <AssistantMarkdown
+        useDisclosure={useDisclosure}
+        usePresentation={useDetailedPresentation}
+        useGroupAction={useSearchableHidden}
+        renderSlot={renderReasoningSlot}
+        blocks={blocks}
+        streaming={false}
+        t={t}
+        loadImage={unusedImageLoader}
+        {...hooksOf(PLACEHOLDERS)}
+      />,
+    )
+    expect(container.textContent).toContain('先确认 红霉素肠溶胶囊 的处方。')
+    expect(painted(container)).toEqual(['红霉素肠溶胶囊'])
+  })
+
+  it('keeps a placeholder in the collapsed reasoning summary in placeholder view', () => {
+    const blocks: AssistantBlock[] = [{ kind: 'reasoning', text: '先确认 [产品-1] 的处方。\n\n后面的分析' }]
+    const { container } = render(
+      <AssistantMarkdown
+        useDisclosure={useDisclosure}
+        usePresentation={useDetailedPresentation}
+        useGroupAction={useSearchableHidden}
+        renderSlot={renderReasoningSlot}
+        blocks={blocks}
+        streaming={false}
+        t={t}
+        loadImage={unusedImageLoader}
+        {...hooksOf(new Map())}
+      />,
+    )
+    expect(container.textContent).toContain('先确认 [产品-1] 的处方。')
+    expect(painted(container)).toEqual([])
   })
 })

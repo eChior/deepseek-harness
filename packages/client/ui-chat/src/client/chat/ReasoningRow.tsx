@@ -45,13 +45,11 @@ function latestCompletedParagraphFirstLine(text: string): string {
  * @param props.useDisclosure - independent open state with enclosing-Turn resets.
  * @param props.renderSlot - framework renderer for the standard reasoning Body Slot.
  * @param props.transformText - optional rewriter for the reader's restored redaction view.
- * @param props.restoreText - optional plain-text form of the reader's restored view.
  * @param props.t - conversation locale seat for the disclosure and running status.
  * @returns the reasoning disclosure.
  */
 export const ReasoningRow = memo(function ReasoningRow({
-  text: rawText, running, textInteractionSource = false, usePresentation, useDisclosure, renderSlot, transformText,
-  restoreText, t,
+  text: rawText, running, textInteractionSource = false, usePresentation, useDisclosure, renderSlot, transformText, t,
 }: {
   text: string
   running: boolean
@@ -59,7 +57,6 @@ export const ReasoningRow = memo(function ReasoningRow({
   useDisclosure: UseDisclosure
   usePresentation: UsePresentation
   transformText?: ((value: string) => ReactNode) | undefined
-  restoreText?: ((value: string) => string) | undefined
   t: ChatViewSlotProps['t']
 } & Pick<PropsRenderSlots<'conversation.chat.reasoning.body'>, 'renderSlot'>) {
   const { expanded, toggle } = useDisclosure()
@@ -71,28 +68,30 @@ export const ReasoningRow = memo(function ReasoningRow({
   const summary = useMemo(() => summaryText.replaceAll('**', ''), [summaryText])
   const preview = usePresentation(policy => !expanded && summary !== ''
     && (running || policy.settledReasoningPreview))
-  const collapsedContent = useMemo(() => (
-    <>
-      <span className={css.separator} data-shimmer-decoration aria-hidden />
-      <span className={css.summary} data-streaming={running || undefined}>
-        <span className={css.summaryText}>
-          <TextShimmer>{summary}</TextShimmer>
+  const collapsedContent = useMemo(() => {
+    const displaySummary = transformText === undefined ? summary : transformText(summary)
+    return (
+      <>
+        <span className={css.separator} data-shimmer-decoration aria-hidden />
+        <span className={css.summary} data-streaming={running || undefined}>
+          <span className={css.summaryText}>
+            <TextShimmer>{displaySummary}</TextShimmer>
+          </span>
         </span>
-      </span>
-    </>
-  ), [running, summary])
+      </>
+    )
+  }, [running, summary, transformText])
   const content = useMemo(() => {
     if (!expanded) return undefined
-    const bodyText = restoreText === undefined ? text : restoreText(text)
     return (
       <div className={css.thinkBody} data-text-interaction-source={textInteractionSource && !running ? '' : undefined}>
         {renderSlot('conversation.chat.reasoning.body', {
-          rawText, text: bodyText, running,
+          rawText, text, running,
           ...transformText === undefined ? {} : { transformText },
         })}
       </div>
     )
-  }, [expanded, renderSlot, restoreText, running, rawText, text, textInteractionSource, transformText])
+  }, [expanded, renderSlot, running, rawText, text, textInteractionSource, transformText])
 
   if (hidden) return null
 

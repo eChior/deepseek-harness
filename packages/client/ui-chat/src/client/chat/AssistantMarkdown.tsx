@@ -77,14 +77,9 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
     const view = restoreUserView(value, placeholders)
     return view.spans.length === 0 ? value : highlightRestoredSpans(view.text, view.spans, highlightColor)
   }, [placeholders, highlightColor])
-  // The default reasoning Body Slot renders plain Markdown, so it receives the
-  // restored text directly; the rewrite callback travels with the owner props
-  // for body renderers that paint the restored spans.
-  const restorePlainText = useMemo<(value: string) => string>(() => (value) => {
-    if (placeholders === null || placeholders === undefined || placeholders.size === 0) return value
-    const view = restoreUserView(value, placeholders)
-    return view.spans.length === 0 ? value : view.text
-  }, [placeholders])
+  // The reasoning Body Slot renders the prepared text through the same rewrite
+  // callback as assistant prose, so both collapsed summaries and expanded
+  // reasoning paint restored placeholders in the reader's chosen colour.
   // Stable per locale revision (t identity changes on switch): a fresh object
   // per render would rebuild MarkdownText's component table every chunk.
   const labels = useMemo(() => markdownLabels(t), [t])
@@ -133,7 +128,7 @@ export const AssistantMarkdown = memo(function AssistantMarkdown({
           >
             <ReasoningRow text={block.text} running={streaming && i === last} usePresentation={usePresentation}
               useDisclosure={useDisclosure} renderSlot={renderSlot} transformText={transformText}
-              restoreText={restorePlainText} textInteractionSource={textInteractionSource} t={t} />
+              textInteractionSource={textInteractionSource} t={t} />
           </ProcessReasoning>,
         )
         break
