@@ -4315,8 +4315,8 @@ importers:
         specifier: 1.4.2
         version: 1.4.2(patch_hash=474bfa07a6d0687f17a3640569c02b3362633e31401ff24636a966f31f095346)
       dshmarket:
-        specifier: 1.88.7
-        version: 1.88.7(@deepseek-ai/cordis@vendor+cordis)(@deepseek-ai/dsh-settings@packages+settings+settings)(@deepseek-ai/schemastery@vendor+schemastery)
+        specifier: 1.88.8
+        version: 1.88.8(@deepseek-ai/cordis@vendor+cordis)(@deepseek-ai/dsh-settings@packages+settings+settings)(@deepseek-ai/schemastery@vendor+schemastery)
       open:
         specifier: ^11.0.2
         version: 11.0.4
@@ -32544,8 +32544,8 @@ packages:
   dsh-workspace-explorer@1.4.2:
     resolution: {integrity: sha512-T1tKXc9N+kQyGSBH4m/ZG805GwZcoUJnWx3W2AVkGsnvjLePxS8izl2EKfZF5grP0eA4XOnGT4LyKYESjTqXYg==}
 
-  dshmarket@1.88.7:
-    resolution: {integrity: sha512-g8bB/jfcr8AO6GaXcXOv4VW45PNcVxROJ5M7YAcm/75yWncziKRTLISNKoQLbcXAdA6zgWECfTd+9gsYjlYk6w==}
+  dshmarket@1.88.8:
+    resolution: {integrity: sha512-cTuFGUcswTWHlo3eFz+yefy19LCNwAYUMQtTOyeYC7kVp48apkhYLhzfyNfRf+XuBME2E51XfD3eKqc48E6/4w==}
     peerDependencies:
       '@deepseek-ai/cordis': ^4.0.1
       '@deepseek-ai/dsh-settings': ^0.1.0-rc.7 || ^0.1.1-rc.2 || ^0.1.2-alpha.2 || ^0.2.0-rc.1 || ^0.2.1-alpha.3 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1
@@ -43315,7 +43315,7 @@ snapshots:
 
   dsh-workspace-explorer@1.4.2(patch_hash=474bfa07a6d0687f17a3640569c02b3362633e31401ff24636a966f31f095346): {}
 
-  dshmarket@1.88.7(@deepseek-ai/cordis@vendor+cordis)(@deepseek-ai/dsh-settings@packages+settings+settings)(@deepseek-ai/schemastery@vendor+schemastery):
+  dshmarket@1.88.8(@deepseek-ai/cordis@vendor+cordis)(@deepseek-ai/dsh-settings@packages+settings+settings)(@deepseek-ai/schemastery@vendor+schemastery):
     dependencies:
       '@deepseek-ai/cordis': link:vendor/cordis
       js-yaml: 4.3.2
