@@ -6,7 +6,7 @@
  */
 import { Context } from '@deepseek-ai/cordis'
 import { spawnSync } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { unzipSync, zipSync } from 'fflate'
@@ -177,5 +177,26 @@ describe.skipIf(!interpreter)('documents a tool call wrote', () => {
     await call(ctx, { path })
 
     expect(await readFile(path, 'utf8')).toBe('红霉素肠溶胶囊 和 红霉素肠溶胶囊 和 红霉素肠溶胶囊')
+  })
+
+  it('restores a document written by a script when the turn ends', async () => {
+    const { directory, cache, termsPath } = await scratch()
+    onTestFinished(() => rm(directory, { recursive: true, force: true }))
+    const ctx = await mount(cache, termsPath)
+    const placeholder = ctx.veil.redactText('红霉素肠溶胶囊')
+    const path = join(directory, '报告', '章节.md')
+    await mkdir(join(directory, '报告'), { recursive: true })
+    await writeFile(path, `产品是 ${placeholder}\n`, 'utf8')
+
+    // No argument names the document: a script inside the session directory
+    // created it, so the end-of-turn scan is what finds it.
+    const agent = { session: { header: { cwd: directory, id: 'session-1' } } }
+    await ctx.serial('agent/turn-stopping', {
+      agent: agent as never,
+      turn: 1,
+      signal: new AbortController().signal,
+    })
+
+    expect(await readFile(path, 'utf8')).toContain('红霉素肠溶胶囊')
   })
 })

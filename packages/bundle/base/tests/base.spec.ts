@@ -83,7 +83,7 @@ describe('dsh-base bundle', () => {
     expect(existsSync(resolve(root, 'windows.cordis.patch.yml'))).toBe(false)
   })
 
-  it('starts on the intranet Qwen gateway with low reasoning and keeps its models text-only', () => {
+  it('starts on the intranet Qwen gateway with low reasoning and declares image input for its models', () => {
     const root = fileURLToPath(new URL('..', import.meta.url))
     const parsed = parseEntryYaml(readFileSync(resolve(root, 'cordis.patch.yml'), 'utf8'))
     if (!Array.isArray(parsed)) throw new TypeError('base patch must parse to a patch list')
@@ -106,15 +106,15 @@ describe('dsh-base bundle', () => {
       expect.objectContaining({
         id: 'qwen3.8-flash',
         name: 'Qwen3.8-Flash',
+        input: ['text', 'image'],
         reasoningEfforts: { off: null, low: 'low', medium: 'medium', xhigh: 'xhigh' },
       }),
       expect.objectContaining({
         id: 'deepseek-v4.1-flash-1214',
         name: 'DeepSeek-V4.1-Flash-1214',
+        input: ['text', 'image'],
         reasoningEfforts: { off: null, low: 'low', high: 'high', max: 'max' },
       }),
     ])
-    expect(qwen?.models?.every(model => !('input' in (model as object)))).toBe(true)
-    expect(rows.find(row => row.id === 'redaction')?.config).toEqual({ ocrMode: 'prompt' })
   })
 })

@@ -1349,6 +1349,45 @@ describe('LlmRuntime', () => {
     expect(Object.isFrozen(seen[1]?.messages)).toBe(true)
   })
 
+  it('projects images for an image-capable model when local redaction is active', async () => {
+    const ctx = new Context()
+    ctx.provide('veil', {} as never)
+    await ctx.plugin(LlmRuntime)
+    const seen: GenerateOptions[] = []
+    const adapter = new class extends ScriptedAdapter {
+      override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
+        return Promise.resolve({ provider, id: model, name: model, inputModalities: ['text', 'image'] })
+      }
+
+      override async * stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
+        seen.push(options)
+        yield * super.stream(options)
+      }
+    }(SCRIPT)
+    ctx.llm.registerAdapter(['route'], adapter)
+    const attachment = {
+      attachmentId: brandString<AttachmentId>(`sha256:${'b'.repeat(64)}`),
+      mediaType: 'image/png' as const,
+      bytes: 3,
+      width: 1,
+      height: 1,
+    }
+
+    await collect(ctx.llm.stream({
+      provider: 'route',
+      model: 'vision',
+      messages: [createUserMessage({
+        content: [{ type: 'image', attachment }],
+        source: { kind: 'test' },
+      })],
+    }))
+
+    expect(seen[0]?.messages[0]?.content).toEqual([{
+      type: 'text',
+      text: '[image omitted because this model accepts text only; attachment sha256:bbbbbbbb]',
+    }])
+  })
+
   it('passes cancellation through exact-model resolution', async () => {
     const ctx = new Context()
     await ctx.plugin(LlmRuntime)

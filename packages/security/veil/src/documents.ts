@@ -103,9 +103,9 @@ interface ScannedDocument {
  * The documents under a session directory, newest first.
  *
  * A model can put the output path somewhere no argument carries — inside a
- * script it wrote, or behind a shell variable — and then the automatic pass
- * never hears about the file. The file still sits there holding placeholders,
- * so the user gets a button; this is what that button reads.
+ * script it wrote, or behind a shell variable — so the tool-argument pass
+ * never hears about the file. The turn-end pass and the dashboard button read
+ * this list to finish those documents once their placeholder text is on disk.
  * @param directory The session's working directory.
  * @returns document paths, the most recently written first, capped.
  */

@@ -1097,9 +1097,14 @@ export class LlmRuntime extends TypertRemoteService {
       if (projectedMessages.some(message => contentHasFile(message.content))) {
         projectedMessages = projectFilesToText(projectedMessages, ref => this.fileReadPath(ref))
       }
-      if (modelInfo.inputModalities !== undefined
-        && !modelInfo.inputModalities.includes('image')
-        && projectedMessages.some(message => contentHasImage(message.content))) {
+      // A deployment with local redaction active reads pictures only through
+      // the local OCR tool, even when the selected model declares image input.
+      // The declaration stays for model selection; the provider request still
+      // receives the same stable text placeholder as a text-only route.
+      const imageRedacted = this.ctx.get('veil') !== undefined
+      if (projectedMessages.some(message => contentHasImage(message.content))
+        && (imageRedacted
+          || (modelInfo.inputModalities !== undefined && !modelInfo.inputModalities.includes('image')))) {
         projectedMessages = projectImagesForTextModel(projectedMessages)
       }
       // Tool changes are logged on every route; the route's declared mode selects what it receives.

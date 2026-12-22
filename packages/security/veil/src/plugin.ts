@@ -616,6 +616,21 @@ export class RedactionService extends Service {
     ctx.on('session/disposed', () => {
       this.flushMappings()
     })
+    // A script can create or edit documents without naming their paths in the
+    // tool call's arguments. When a turn ends, scan the session directory once
+    // and restore every document holding placeholders, so the files are ready
+    // when the reply arrives. Files with no placeholder are left untouched.
+    ctx.on('agent/turn-stopping', async ({ agent }: { agent: Agent; turn: number; signal: AbortSignal }) => {
+      if (!this.mappingsOn || !this.restoreOnWrite || this.rules.length === 0) return
+      const directory = this.sessionDirectory(agent)
+      if (directory === undefined) return
+      this.lastDirectory = directory
+      try {
+        await this.restoreSession(directory, agent.session.header.id)
+      } catch (error: unknown) {
+        this.ctx.logger.warn(`redaction: turn-end write-back failed: ${String(error)}`)
+      }
+    })
     // Images go through the local reader, so the model never needs a tool that
     // would hand a picture to the provider. Deny the tool for every agent this
     // deployment creates; the status view tells the settings page it happened.
@@ -1302,12 +1317,12 @@ export class RedactionService extends Service {
    * @param cwd - the session's working directory, which is where a relative write landed.
    */
   /**
-   * Restore every document under a session directory, because the user asked.
+   * Restore every document under a session directory, at turn end or on demand.
    *
-   * The automatic pass only hears about files an argument named. A model that
-   * buries the output path inside a script leaves the file full of placeholders
-   * and no argument to point at it, so the badge offers a button instead — this
-   * is what it calls.
+   * The automatic tool pass only hears about files an argument named. A model
+   * that buries the output path inside a script leaves the file full of
+   * placeholders and no argument to point at it, so a turn-end pass scans the
+   * directory, and the badge offers the same pass on demand.
    * @param directory The session's working directory.
    * @param sessionId The session whose remembered documents to restore, when the
    * caller has one.
@@ -1317,9 +1332,7 @@ export class RedactionService extends Service {
     if (!this.mappingsOn || !this.restoreOnWrite) return { restored: 0, files: [], skipped: [] }
     await this.ready
     const remembered = sessionId === undefined ? undefined : this.touched.get(sessionId)
-    const paths = remembered === undefined || remembered.size === 0
-      ? await this.documentsToRestore(directory)
-      : [...remembered]
+    const paths = [...new Set([...await this.documentsToRestore(directory), ...remembered ?? []])]
     if (paths.length === 0) return { restored: 0, files: [], skipped: [] }
     const outcome = await this.restorePaths(paths).catch((error: unknown) => ({
       restored: 0, files: [], skipped: [], error: String(error),
@@ -1341,7 +1354,7 @@ export class RedactionService extends Service {
   }
 
   /**
-   * The documents a manual pass should touch when the session recorded none.
+   * The documents on disk a turn-end or manual pass should inspect.
    * @param directory - the session directory to scan, if the caller named one.
    * @returns document paths to restore.
    */

@@ -173,6 +173,7 @@
             models:
               - id: qwen3.8-flash
                 name: Qwen3.8-Flash
+                input: [text, image]
                 contextWindow: 1000000
                 maxTokens: 131000
                 # The gateway reasons, so the picker has to offer the levels
@@ -187,6 +188,7 @@
                   xhigh: xhigh
               - id: deepseek-v4.1-flash-1214
                 name: DeepSeek-V4.1-Flash-1214
+                input: [text, image]
                 contextWindow: 1000000
                 maxTokens: 393000
                 # DeepSeek speaks its own ladder: low, high and max, none of
@@ -399,10 +401,6 @@
     # machine on its own refresh rather than needing a reinstall or an edit here.
     - id: redaction
       name: '@deepseek-ai/dsh-veil'
-      config:
-        # Read images as they arrive so a text-only route receives the local OCR
-        # text beside the picture; the LLM service drops the picture itself.
-        ocrMode: prompt
 
 
     - id: skill
