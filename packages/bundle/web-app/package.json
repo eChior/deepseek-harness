@@ -251,7 +251,6 @@
     "dsh-weknora-panel": "https://codeload.github.com/eChior/dsh-weknora-panel/tar.gz/358e6ff2eb062b75f591b6047749af75ad09ba5e",
     "dshmarket": "1.88.8",
     "open": "^11.0.2",
-    "dsh-workspace-explorer": "1.4.2",
     "superpowers-dsh": "0.5.0"
   },
   "optionalDependencies": {

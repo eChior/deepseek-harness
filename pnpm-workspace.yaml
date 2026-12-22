@@ -145,7 +145,6 @@ patchedDependencies:
   '@earendil-works/pi-ai@1.9.0': patches/@earendil-works__pi-ai@1.9.0.patch
   dsh-weknora-panel@1.2.1: patches/dsh-weknora-panel@1.2.1.patch
   dsh-think-zh@1.1.2: patches/dsh-think-zh@1.1.2.patch
-  dsh-workspace-explorer@1.4.2: patches/dsh-workspace-explorer@1.4.2.patch
   '@electron/osx-sign@1.3.3': patches/@electron__osx-sign@1.3.3.patch
   '@fortune-sheet/core@1.0.4': patches/@fortune-sheet__core@1.0.4.patch
   '@fortune-sheet/react@1.0.4': patches/@fortune-sheet__react@1.0.4.patch

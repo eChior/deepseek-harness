@@ -18,7 +18,6 @@ export const DESKTOP_RUNTIME_PATCHES: Readonly<Record<string, DesktopRuntimePatc
   'app-builder-lib@26.17.0': { scope: 'workspace-only', reason: 'DMG format validation executes on the build host.' },
   'dsh-think-zh@1.1.2': { scope: 'shared', reason: 'The bundled thinking-language plugin defaults to Chinese prompts.' },
   'dsh-weknora-panel@1.2.1': { scope: 'shared', reason: 'The bundled knowledge-base panel needs its configuration schema and locality handling.' },
-  'dsh-workspace-explorer@1.4.2': { scope: 'shared', reason: 'The bundled file explorer needs Windows 7 PowerShell discovery.' },
   'exceljs@4.4.0': { scope: 'workspace-only', reason: 'The patched parser is embedded in the client bundle and worker.' },
   'lexical@0.49.0': { scope: 'workspace-only', reason: 'The patched editor is embedded in the client bundle.' },
   'mdast-util-gfm-autolink-literal@2.0.1': { scope: 'workspace-only', reason: 'The patched Markdown parser is embedded in the client bundle.' },

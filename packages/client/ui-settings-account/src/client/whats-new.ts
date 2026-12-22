@@ -14,7 +14,6 @@ export const WHATS_NEW_SEEN_KEY = 'dsh.whatsNew.seen'
 export const WHATS_NEW_UPDATES: readonly (readonly [title: AccountKey, body: AccountKey])[] = [
   ['whatsNewUpdate1Title', 'whatsNewUpdate1Body'],
   ['whatsNewUpdate2Title', 'whatsNewUpdate2Body'],
-  ['whatsNewUpdate6Title', 'whatsNewUpdate6Body'],
 ]
 
 /** Schematic used by an existing-feature card; the numbers match its ordered steps. */

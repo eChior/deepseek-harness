@@ -139,7 +139,7 @@ function FeatureDiagram({ kind, t }: { kind: WhatsNewFeatureDiagram; t: Translat
   }
   if (kind === 'builtin') {
     return (
-      <div className={css.diagram} data-feature-diagram={kind} aria-hidden="true">
+      <div className={`${css.diagram} ${css.diagramBuiltin}`} data-feature-diagram={kind} aria-hidden="true">
         <DiagramTop t={t} labelKey="whatsNewDiagramNavSkills" />
         <div className={css.mockWorkspace}>
           <div className={css.mockSide}>
@@ -163,6 +163,10 @@ function FeatureDiagram({ kind, t }: { kind: WhatsNewFeatureDiagram; t: Translat
             <div className={css.mockSkillRow}>
               <span className={css.mockSkillName}>{t('whatsNewDiagramBuiltin3')}</span>
               <span className={css.mockSkillSub}>{t('whatsNewDiagramBuiltin3Sub')}</span>
+            </div>
+            <div className={css.mockSkillRow}>
+              <span className={css.mockSkillName}>{t('whatsNewDiagramBuiltin4')}</span>
+              <span className={css.mockSkillSub}>{t('whatsNewDiagramBuiltin4Sub')}</span>
             </div>
             <span className={css.mockSource}>
               <StepMark step={2} />

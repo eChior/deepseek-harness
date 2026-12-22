@@ -898,7 +898,7 @@ describe('a profile an earlier build created', () => {
       name: 'dsh-profile-web',
       private: true,
       dependencies: {},
-      dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', 'dsh-ops', 'dshmarket', 'billion-context'] } },
+      dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', 'dsh-ops', 'dshmarket', 'billion-context', 'dsh-workspace-explorer'] } },
     }, undefined, 2) + '\n')
     initProfile(dir, [])
     const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {

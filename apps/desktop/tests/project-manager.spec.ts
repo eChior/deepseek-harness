@@ -101,7 +101,6 @@ describe('desktop external plugin profile', () => {
       'dsh-weknora-panel',
       '@michengai/dsh-skills-manager',
       '@michengai/dsh-archive-manager',
-      'dsh-workspace-explorer',
       'dsh-think-zh',
     ])
   })

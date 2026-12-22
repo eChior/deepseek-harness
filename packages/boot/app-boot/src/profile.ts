@@ -54,7 +54,9 @@ export const PROFILE_PATCH_FILENAME = 'cordis.patch.yml'
  * installation. Removing the name here is what clears that row; nothing else
  * reads the list for this purpose.
  */
-const FORK_RETIRED_BUNDLES: ReadonlySet<string> = new Set(['dsh-ops', 'billion-context', 'dsh-zh-thinking'])
+const FORK_RETIRED_BUNDLES: ReadonlySet<string> = new Set([
+  'dsh-ops', 'billion-context', 'dsh-zh-thinking', 'dsh-workspace-explorer',
+])
 
 /** Whether a profile bundle name belongs to the installation's or this fork's retired bundles. */
 function isRetiredBundle(name: string): boolean {
