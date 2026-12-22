@@ -42,12 +42,21 @@ import {
   DOCUMENT_EXTENSIONS,
   documentsInDirectory,
   documentPaths,
+  isDocumentPath,
   PATH_KEYS,
   type Confine,
   restoreDocuments,
   type DocumentMapping,
   type RestoreOutcome,
 } from './documents.ts'
+
+/** The live change record the workspace-changes plugin serves for one Session. */
+interface WorkspaceChangesLookup {
+  summary(sessionId: string, seq: number): {
+    readonly cwd: string
+    readonly files: readonly { readonly path: string }[]
+  } | undefined
+}
 import {
   departmentNamesOf,
   departmentNameOf,
@@ -616,20 +625,19 @@ export class RedactionService extends Service {
     ctx.on('session/disposed', () => {
       this.flushMappings()
     })
-    // A script can create or edit documents without naming their paths in the
-    // tool call's arguments. When a turn ends, scan the session directory once
-    // and restore every document holding placeholders, so the files are ready
-    // when the reply arrives. Files with no placeholder are left untouched.
-    ctx.on('agent/turn-stopping', async ({ agent }: { agent: Agent; turn: number; signal: AbortSignal }) => {
-      if (!this.mappingsOn || !this.restoreOnWrite || this.rules.length === 0) return
-      const directory = this.sessionDirectory(agent)
-      if (directory === undefined) return
-      this.lastDirectory = directory
-      try {
-        await this.restoreSession(directory, agent.session.header.id)
-      } catch (error: unknown) {
-        this.ctx.logger.warn(`redaction: turn-end write-back failed: ${String(error)}`)
-      }
+    // The turn's changed-file record names the documents a script wrote without
+    // naming them in its arguments. Read that record and restore those files;
+    // leave every document outside the record alone.
+    ctx.on('session/event', (session, event) => {
+      if ((event.type as string) !== 'workspace/changes') return
+      const sessionId = session.header.id
+      const seq = event.seq
+      // The recorder stores its summary right after appending the event.
+      queueMicrotask(() => {
+        void this.restoreChangedDocuments(sessionId, seq).catch((error: unknown) => {
+          this.ctx.logger.warn(`redaction: recorded write-back failed: ${String(error)}`)
+        })
+      })
     })
     // Images go through the local reader, so the model never needs a tool that
     // would hand a picture to the provider. Deny the tool for every agent this
@@ -1317,12 +1325,10 @@ export class RedactionService extends Service {
    * @param cwd - the session's working directory, which is where a relative write landed.
    */
   /**
-   * Restore every document under a session directory, at turn end or on demand.
+   * Restore every document under a session directory on demand.
    *
-   * The automatic tool pass only hears about files an argument named. A model
-   * that buries the output path inside a script leaves the file full of
-   * placeholders and no argument to point at it, so a turn-end pass scans the
-   * directory, and the badge offers the same pass on demand.
+   * The badge offers this pass when a document was not reached by the
+   * automatic recorded-changes pass.
    * @param directory The session's working directory.
    * @param sessionId The session whose remembered documents to restore, when the
    * caller has one.
@@ -1337,6 +1343,40 @@ export class RedactionService extends Service {
     const outcome = await this.restorePaths(paths).catch((error: unknown) => ({
       restored: 0, files: [], skipped: [], error: String(error),
     }))
+    this.recordRestore(outcome)
+    return outcome
+  }
+
+  /**
+   * Restore documents named by one recorded changed-files event.
+   * @param sessionId - the Session whose change record to read.
+   * @param seq - the `workspace/changes` event sequence.
+   * @returns resolves after the recorded documents were handled.
+   */
+  private async restoreChangedDocuments(sessionId: string, seq: number): Promise<void> {
+    if (!this.mappingsOn || !this.restoreOnWrite || this.rules.length === 0) return
+    await this.ready
+    const changes = this.ctx.get('workspaceChanges') as WorkspaceChangesLookup | undefined
+    const summary = changes?.summary(sessionId, seq)
+    if (summary === undefined) return
+    const paths = new Set<string>()
+    for (const file of summary.files) {
+      const path = isAbsolute(file.path) ? file.path : resolve(summary.cwd, file.path)
+      if (isDocumentPath(path)) paths.add(path)
+    }
+    for (const path of this.touched.get(sessionId) ?? []) paths.add(path)
+    if (paths.size === 0) return
+    const outcome = await this.restorePaths([...paths]).catch((error: unknown) => ({
+      restored: 0, files: [], skipped: [], error: String(error),
+    }))
+    this.recordRestore(outcome)
+  }
+
+  /**
+   * Publish one restore pass to the status view.
+   * @param outcome - the result of the pass.
+   */
+  private recordRestore(outcome: RestoreOutcome): void {
     // A file this pass left alone because it holds no placeholder is not a
     // failure: the earlier pass already restored it. Only a pass that could
     // not finish is worth telling the user about.
@@ -1350,11 +1390,10 @@ export class RedactionService extends Service {
         files: this.current.restore.files + outcome.restored,
       },
     }
-    return outcome
   }
 
   /**
-   * The documents on disk a turn-end or manual pass should inspect.
+   * The documents on disk a manual pass should inspect.
    * @param directory - the session directory to scan, if the caller named one.
    * @returns document paths to restore.
    */
@@ -1420,19 +1459,8 @@ export class RedactionService extends Service {
     // user sees a file still holding placeholders and asks why. Reporting only an
     // unmapped code was not enough — a pass that ran and found nothing to do read
     // exactly like a pass that never ran, which is the question it has to answer.
-    // A file this pass left alone because it holds no placeholder is not a
-    // failure: the earlier pass already restored it. Only a pass that could
-    // not finish is worth telling the user about.
     const blocked = outcome.skipped.find(file => !file.reason.startsWith('no placeholder'))
-    this.current = {
-      ...this.current,
-      restore: {
-        onWrite: this.restoreOnWrite,
-        lastError: outcome.error ?? null,
-        lastResult: blocked === undefined ? null : `${basename(blocked.path)}: ${blocked.reason}`,
-        files: this.current.restore.files + outcome.restored,
-      },
-    }
+    this.recordRestore(outcome)
     return {
       files: outcome.restored,
       hits: outcome.files.reduce((total, file) => total + file.hits, 0),

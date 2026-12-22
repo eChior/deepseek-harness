@@ -179,7 +179,7 @@ describe.skipIf(!interpreter)('documents a tool call wrote', () => {
     expect(await readFile(path, 'utf8')).toBe('红霉素肠溶胶囊 和 红霉素肠溶胶囊 和 红霉素肠溶胶囊')
   })
 
-  it('restores a document written by a script when the turn ends', async () => {
+  it('restores a document the session recorded as changed', async () => {
     const { directory, cache, termsPath } = await scratch()
     onTestFinished(() => rm(directory, { recursive: true, force: true }))
     const ctx = await mount(cache, termsPath)
@@ -187,16 +187,25 @@ describe.skipIf(!interpreter)('documents a tool call wrote', () => {
     const path = join(directory, '报告', '章节.md')
     await mkdir(join(directory, '报告'), { recursive: true })
     await writeFile(path, `产品是 ${placeholder}\n`, 'utf8')
+    const unrelated = join(directory, '无关.md')
+    await writeFile(unrelated, `产品是 ${placeholder}\n`, 'utf8')
 
-    // No argument names the document: a script inside the session directory
-    // created it, so the end-of-turn scan is what finds it.
-    const agent = { session: { header: { cwd: directory, id: 'session-1' } } }
-    await ctx.serial('agent/turn-stopping', {
-      agent: agent as never,
-      turn: 1,
-      signal: new AbortController().signal,
-    })
+    ctx.provide('workspaceChanges' as never, {
+      summary: (sessionId: string, seq: number) => (
+        sessionId === 'session-1' && seq === 7
+          ? { cwd: directory, files: [{ path: '报告/章节.md' }] }
+          : undefined
+      ),
+    } as never)
+    ctx.emit('session/event', { header: { id: 'session-1' } } as never, {
+      type: 'workspace/changes', seq: 7, data: { turn: 1 },
+    } as never)
 
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      if ((await readFile(path, 'utf8')).includes('红霉素肠溶胶囊')) break
+      await new Promise(resolve => setTimeout(resolve, 20))
+    }
     expect(await readFile(path, 'utf8')).toContain('红霉素肠溶胶囊')
+    expect(await readFile(unrelated, 'utf8')).toBe(`产品是 ${placeholder}\n`)
   })
 })
