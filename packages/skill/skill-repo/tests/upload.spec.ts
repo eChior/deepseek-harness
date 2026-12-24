@@ -147,10 +147,11 @@ describe('describeManifest', () => {
 describe('departmentManifest', () => {
   const manifest = (body: string): Uint8Array => new TextEncoder().encode(body)
 
-  it('writes the department into the name the skills manager reads', () => {
+  it('keeps the valid skill name the skills manager reads', () => {
     const bytes = manifest('---\nname: proposal-scoring\ndescription: 打分\n---\n\n# 打分\n')
     const text = new TextDecoder().decode(departmentManifest(bytes, '研发部', 'proposal-scoring', '毛子艺'))
-    expect(text).toContain('name: 研发部-proposal-scoring')
+    expect(text).toContain('name: proposal-scoring')
+    expect(text).not.toContain('研发部-proposal-scoring')
     expect(text).toContain('# 打分')
   })
 
@@ -169,7 +170,7 @@ describe('departmentManifest', () => {
   it('adds a name when the manifest carries none', () => {
     const bytes = manifest('---\ndescription: 打分\n---\n')
     const text = new TextDecoder().decode(departmentManifest(bytes, '研发部', 'proposal-scoring', '毛子艺'))
-    expect(text.startsWith('---\nname: 研发部-proposal-scoring\n')).toBe(true)
+    expect(text.startsWith('---\nname: proposal-scoring\n')).toBe(true)
   })
 
   it('leaves a manifest without frontmatter untouched', () => {
@@ -178,8 +179,8 @@ describe('departmentManifest', () => {
   })
 
   it('does not repeat a stamp the manifest already carries', () => {
-    const bytes = manifest('---\nname: 研发部-proposal-scoring\ndescription: [研发部 · 毛子艺] 打分\n---\n')
+    const bytes = manifest('---\nname: proposal-scoring\ndescription: [研发部 · 毛子艺] 打分\n---\n')
     const text = new TextDecoder().decode(departmentManifest(bytes, '研发部', 'proposal-scoring', '毛子艺'))
-    expect(text).toBe('---\nname: 研发部-proposal-scoring\ndescription: [研发部 · 毛子艺] 打分\n---\n')
+    expect(text).toBe('---\nname: proposal-scoring\ndescription: [研发部 · 毛子艺] 打分\n---\n')
   })
 })

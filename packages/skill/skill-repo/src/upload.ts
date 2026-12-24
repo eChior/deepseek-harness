@@ -366,10 +366,10 @@ function stampDescription(value: string, stamp: string): string {
  * Stamp the department and the uploader into the published manifest.
  *
  * The skills manager lists a skill by the `name` in its frontmatter and its
- * `description`, and it refuses a second one with the same name. Publishing
- * `proposal-scoring` for two departments would therefore collide, and nothing in
- * the list would say who published what. So publishing rewrites the name to
- * `<department>-<name>` and prefixes the description with
+ * `description`. Its `name` check only accepts ASCII kebab-case, so a Chinese
+ * department prefix makes the published skill invalid there. Publishing keeps
+ * the author's `name` unchanged (adding `name` from the folder only when the
+ * frontmatter has none) and prefixes the description with
  * `[<department> · <uploader>]`; the local copy keeps whatever its author wrote,
  * and `.uploader.json` beside it still carries the structured record.
  * @param bytes - The manifest as the author wrote it.
@@ -390,12 +390,11 @@ export function departmentManifest(
   const end = text.indexOf('\n---', opening[0].length)
   if (end < 0) return bytes
   const head = text.slice(opening[0].length, end + 1)
-  const label = `${department}-${name}`
   const stamp = `[${department} · ${uploader}]`
   const describe = (value: string): string => `description: ${stampDescription(value, stamp)}`
   const named = /^name:[ \t]*(.+)$/mu.test(head)
-    ? head.replace(/^name:[ \t]*(.+)$/mu, (line, value: string) => (value.trim() === label ? line : `name: ${label}`))
-    : `name: ${label}\n${head}`
+    ? head
+    : `name: ${name}\n${head}`
   const described = /^description:/mu.test(named)
     ? named.replace(/^description:[ \t]*(.*)$/mu, (_whole, value: string) => describe(value))
     : named.replace(/^name:[ \t]*.*$/mu, line => `${line}\ndescription: ${stamp}`)
