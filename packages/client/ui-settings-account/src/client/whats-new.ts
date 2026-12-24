@@ -5,7 +5,7 @@
 import type { AccountKey } from './locales.ts'
 
 /** Release whose highlights this client build shows. */
-export const WHATS_NEW_VERSION = '0.3.0-rc.4'
+export const WHATS_NEW_VERSION = '0.3.0-rc.5'
 
 /** localStorage key recording the last release whose highlights were acknowledged. */
 export const WHATS_NEW_SEEN_KEY = 'dsh.whatsNew.seen'
