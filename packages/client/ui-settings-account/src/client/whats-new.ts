@@ -10,9 +10,9 @@ export const WHATS_NEW_VERSION = '0.3.0-rc.5'
 /** localStorage key recording the last release whose highlights were acknowledged. */
 export const WHATS_NEW_SEEN_KEY = 'dsh.whatsNew.seen'
 
-/** Update entries: translated title key and body key. */
-export const WHATS_NEW_UPDATES: readonly (readonly [title: AccountKey, body: AccountKey])[] = [
-  ['whatsNewUpdate1Title', 'whatsNewUpdate1Body'],
+/** Update entries: translated title key and optional body key. */
+export const WHATS_NEW_UPDATES: readonly (readonly [title: AccountKey, body?: AccountKey])[] = [
+  ['whatsNewUpdate1Title'],
   ['whatsNewUpdate2Title', 'whatsNewUpdate2Body'],
 ]
 

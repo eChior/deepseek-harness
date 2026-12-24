@@ -276,15 +276,18 @@ export function WhatsNewNotice({ useAccount, t, useDocumentPortal }: WhatsNewNot
             <section className={css.section} aria-labelledby="whats-new-updates">
               <h3 id="whats-new-updates" className={css.sectionTitle}>{t('whatsNewUpdatesHeading')}</h3>
               <ol className={css.updates}>
-                {WHATS_NEW_UPDATES.map(([titleKey, bodyKey], index) => (
-                  <li key={titleKey} className={css.update}>
-                    <span className={css.updateNumber} aria-hidden="true">{index + 1}</span>
-                    <div className={css.updateCopy}>
-                      <h4 className={css.updateTitle}>{t(titleKey)}</h4>
-                      <p className={css.updateBody}>{t(bodyKey)}</p>
-                    </div>
-                  </li>
-                ))}
+                {WHATS_NEW_UPDATES.map(([titleKey, bodyKey], index) => {
+                  const body = bodyKey === undefined ? undefined : t(bodyKey)
+                  return (
+                    <li key={titleKey} className={css.update}>
+                      <span className={css.updateNumber} aria-hidden="true">{index + 1}</span>
+                      <div className={css.updateCopy}>
+                        <h4 className={css.updateTitle}>{t(titleKey)}</h4>
+                        {body ? <p className={css.updateBody}>{body}</p> : null}
+                      </div>
+                    </li>
+                  )
+                })}
               </ol>
             </section>
             <section className={css.section} aria-labelledby="whats-new-features">
