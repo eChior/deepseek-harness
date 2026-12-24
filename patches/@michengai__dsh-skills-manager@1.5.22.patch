@@ -1,7 +1,8 @@
 diff --git a/lib/repositories.js b/lib/repositories.js
+index 560c003..631ba00 100644
 --- a/lib/repositories.js
 +++ b/lib/repositories.js
-@@ -149,6 +149,18 @@
+@@ -166,6 +166,18 @@ function createRepositoryManager({
      const presets = presetRoots ?? await fetchPresetRoots();
      return selectInstallRecord(records, input, registered, missing, presets);
    };
@@ -20,7 +21,7 @@ diff --git a/lib/repositories.js b/lib/repositories.js
    async function read() {
      try {
        const homeLstat = await fs.lstat(managerHomePath());
-@@ -159,6 +171,7 @@
+@@ -176,6 +188,7 @@ function createRepositoryManager({
        const value = JSON.parse(await fs.readFile(file, "utf8"));
        validateStoredState(value);
        for (const repo of value.repositories) {
@@ -28,7 +29,7 @@ diff --git a/lib/repositories.js b/lib/repositories.js
          if (repo.url) {
            try {
              const fresh = parseRepositoryInput({ url: repo.url, ref: repo.ref, subdirectory: repo.subdirectory });
-@@ -171,7 +184,7 @@
+@@ -188,7 +201,7 @@ function createRepositoryManager({
        return value;
      } catch (caught) {
        const error = caught;
@@ -38,6 +39,7 @@ diff --git a/lib/repositories.js b/lib/repositories.js
      }
    }
 diff --git a/lib/repository-git.js b/lib/repository-git.js
+index c454186..40eafb8 100644
 --- a/lib/repository-git.js
 +++ b/lib/repository-git.js
 @@ -1,6 +1,7 @@
@@ -48,11 +50,10 @@ diff --git a/lib/repository-git.js b/lib/repository-git.js
  function failure(message, code = "error.repo.invalid", params) {
    return Object.assign(new Error(message), {
      code,
-@@ -58,6 +59,17 @@
-     }
+@@ -59,6 +60,17 @@ function parseGitUrl(input = {}) {
      const subdirectory2 = safePath(input.subdirectory || "", true);
      return { owner: owner2, name: name2, ref: ref2, subdirectory: subdirectory2 };
-+  }
+   }
 +  if (raw.includes("://") && !raw.startsWith("https://github.com/")) {
 +    const parsed = new URL(raw);
 +    const segments = parsed.pathname.replace(/^\/|\/$/g, "").split("/");
@@ -63,10 +64,11 @@ diff --git a/lib/repository-git.js b/lib/repository-git.js
 +    }
 +    const ref2 = input.ref || "";
 +    return { owner: owner2, name: name2, ref: ref2, subdirectory: safePath(input.subdirectory || "", true), url: `${parsed.origin}/${owner2}/${name2}` };
-   }
++  }
    if (raw.startsWith("https://github.com/")) {
      const stripped = raw.slice(19);
-@@ -367,11 +379,16 @@
+     const parts = stripped.replace(/\/$/, "").split("/");
+@@ -367,11 +379,16 @@ async function probeGitRemote(repoUrl, options = {}) {
    if (options.signal?.aborted) throw abortedRepoFailure();
    const timeoutMs = options.timeoutMs ?? 3e4;
    const gitBinary = options.gitBinary || "git";
@@ -84,7 +86,7 @@ diff --git a/lib/repository-git.js b/lib/repository-git.js
      throw failure(err.message || "\u4ED3\u5E93\u65E0\u6CD5\u8BBF\u95EE\u6216\u4E0D\u5B58\u5728\uFF0C\u8BF7\u68C0\u67E5\u5730\u5740\u6216\u6743\u9650", "error.repo.network");
    }
  }
-@@ -447,6 +464,7 @@
+@@ -447,6 +464,7 @@ async function sumTreeBlobBytes(destinationDir, revision, options) {
  async function fetchGitRepository(repo, destinationDir, options = {}) {
    const signal = options.signal;
    if (signal?.aborted) throw abortedRepoFailure();
@@ -94,6 +96,7 @@ diff --git a/lib/repository-git.js b/lib/repository-git.js
    const timeoutMs = options.timeoutMs ?? 9e5;
 diff --git a/lib/repository-http.js b/lib/repository-http.js
 new file mode 100644
+index 0000000..5a524df
 --- /dev/null
 +++ b/lib/repository-http.js
 @@ -0,0 +1,160 @@

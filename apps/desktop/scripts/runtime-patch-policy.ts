@@ -13,7 +13,7 @@ export const DESKTOP_RUNTIME_PATCHES: Readonly<Record<string, DesktopRuntimePatc
   '@electron/osx-sign@1.3.3': { scope: 'workspace-only', reason: 'Signing executes on the build host.' },
   '@fortune-sheet/core@1.0.4': { scope: 'workspace-only', reason: 'Patched spreadsheet code is embedded in the client bundle.' },
   '@fortune-sheet/react@1.0.4': { scope: 'workspace-only', reason: 'Patched spreadsheet code is embedded in the client bundle.' },
-  '@michengai/dsh-skills-manager@1.5.19': { scope: 'shared', reason: 'The bundled skills manager needs the fork HTTP transport and error-tolerant repository seed.' },
+  '@michengai/dsh-skills-manager@1.5.22': { scope: 'shared', reason: 'The bundled skills manager needs the fork HTTP transport and error-tolerant repository seed.' },
   '@yao-pkg/pkg@6.21.0': { scope: 'workspace-only', reason: 'The executable packer executes on the build host.' },
   'app-builder-lib@26.17.0': { scope: 'workspace-only', reason: 'DMG format validation executes on the build host.' },
   'dsh-think-zh@1.1.2': { scope: 'shared', reason: 'The bundled thinking-language plugin defaults to Chinese prompts.' },
