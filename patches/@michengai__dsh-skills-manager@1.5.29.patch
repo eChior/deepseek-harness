@@ -1,5 +1,5 @@
 diff --git a/lib/repositories.js b/lib/repositories.js
-index 560c003..631ba00 100644
+index d1f8a88..a0abc60 100644
 --- a/lib/repositories.js
 +++ b/lib/repositories.js
 @@ -166,6 +166,18 @@ function createRepositoryManager({
@@ -39,7 +39,7 @@ index 560c003..631ba00 100644
      }
    }
 diff --git a/lib/repository-git.js b/lib/repository-git.js
-index c454186..40eafb8 100644
+index c454186..c8ce740 100644
 --- a/lib/repository-git.js
 +++ b/lib/repository-git.js
 @@ -1,6 +1,7 @@
@@ -50,25 +50,7 @@ index c454186..40eafb8 100644
  function failure(message, code = "error.repo.invalid", params) {
    return Object.assign(new Error(message), {
      code,
-@@ -59,6 +60,17 @@ function parseGitUrl(input = {}) {
-     const subdirectory2 = safePath(input.subdirectory || "", true);
-     return { owner: owner2, name: name2, ref: ref2, subdirectory: subdirectory2 };
-   }
-+  if (raw.includes("://") && !raw.startsWith("https://github.com/")) {
-+    const parsed = new URL(raw);
-+    const segments = parsed.pathname.replace(/^\/|\/$/g, "").split("/");
-+    const owner2 = (segments[0] || "").toLowerCase();
-+    const name2 = (segments[1] || "").replace(/\.git$/, "").toLowerCase();
-+    if (!/^[a-z0-9][a-z0-9-]{0,38}$/.test(owner2) || !/^[a-z0-9_.-]{1,100}$/.test(name2) || name2 === "." || name2 === "..") {
-+      throw failure("\u8BF7\u8F93\u5165\u516C\u5F00 Git \u4ED3\u5E93\u5730\u5740\u6216 owner/repo");
-+    }
-+    const ref2 = input.ref || "";
-+    return { owner: owner2, name: name2, ref: ref2, subdirectory: safePath(input.subdirectory || "", true), url: `${parsed.origin}/${owner2}/${name2}` };
-+  }
-   if (raw.startsWith("https://github.com/")) {
-     const stripped = raw.slice(19);
-     const parts = stripped.replace(/\/$/, "").split("/");
-@@ -367,11 +379,16 @@ async function probeGitRemote(repoUrl, options = {}) {
+@@ -367,6 +368,10 @@ async function probeGitRemote(repoUrl, options = {}) {
    if (options.signal?.aborted) throw abortedRepoFailure();
    const timeoutMs = options.timeoutMs ?? 3e4;
    const gitBinary = options.gitBinary || "git";
@@ -79,14 +61,7 @@ index c454186..40eafb8 100644
    try {
      await runGit(["ls-remote", "--heads", "-q", "--", repoUrl], process.cwd(), { timeoutMs, gitBinary, signal: options.signal });
    } catch (caught) {
-     const err = caught;
--    if (err?.code === "error.repo.noGit" || isAbortedError(err, options.signal)) throw err;
-+    if (isAbortedError(err, options.signal)) throw err;
-+    if (err?.code === "error.repo.noGit") return;
-     throw failure(err.message || "\u4ED3\u5E93\u65E0\u6CD5\u8BBF\u95EE\u6216\u4E0D\u5B58\u5728\uFF0C\u8BF7\u68C0\u67E5\u5730\u5740\u6216\u6743\u9650", "error.repo.network");
-   }
- }
-@@ -447,6 +464,7 @@ async function sumTreeBlobBytes(destinationDir, revision, options) {
+@@ -447,6 +452,7 @@ async function sumTreeBlobBytes(destinationDir, revision, options) {
  async function fetchGitRepository(repo, destinationDir, options = {}) {
    const signal = options.signal;
    if (signal?.aborted) throw abortedRepoFailure();

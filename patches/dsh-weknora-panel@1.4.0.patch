@@ -1,7 +1,8 @@
 diff --git a/lib/index.js b/lib/index.js
+index ccd03ce..39413c9 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -43,7 +43,19 @@
+@@ -43,8 +43,20 @@ const { sendJson, readRawBody, readBody, MIME, mimeOf, pipeUpstream } = httpUtil
  const { citeLink, PLACEHOLDER_RE, restorePlaceholders, inlineCitations, liveStreams, askLedger, liveKeyFor, pumpSse } = cite
  
  // ── 插件主体 ─────────────────────────────────────────────
@@ -21,3 +22,4 @@ diff --git a/lib/index.js b/lib/index.js
 +  }),
    // 故意不声明 webServer：headless / tui 里没有网页服务，但工具仍应可用。
    inject: ['tools', 'agents'],
+ 
