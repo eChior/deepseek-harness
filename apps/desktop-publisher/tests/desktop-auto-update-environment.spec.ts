@@ -26,7 +26,7 @@ describe('desktop auto-update environment', () => {
   })
 
   it.each([['darwin', 'arm64', 'mac-arm64'], ['darwin', 'x64', 'mac-x64'], ['win32', 'x64', 'win-x64'],
-    ['linux', 'x64', 'linux-x64'], ['linux', 'arm64', 'linux-arm64']] as const)
+    ['win32', 'arm64', 'win-arm64'], ['linux', 'x64', 'linux-x64'], ['linux', 'arm64', 'linux-arm64']] as const)
   ('uses one test release directory for %s %s feeds and binaries', (platform, arch, target) => {
     expect(resolveDesktopAutoUpdateConfig({ DOWNLOAD_TEST_ORIGIN: 'https://updates.example.com',
       DOWNLOAD_TEST_RELEASE_ID: RELEASE_ID }, platform, arch)).toMatchObject({
@@ -117,6 +117,9 @@ describe('desktop auto-update environment', () => {
     expect(resolveDesktopUploadConfig({
       DSH_DESKTOP_AUTO_UPDATE_ENV: 'production', DOWNLOAD_PROD_COS_BUCKET: 'production-bucket',
     }, 'linux', 'x64')).toMatchObject({ target: 'linux-x64', channel: 'stable' })
+    expect(desktopWebsiteInstallerUrl('linux-x64')).toBe('https://download.deepseek.com/desktop/dsh-latest-linux-x64.AppImage')
+    expect(desktopWebsiteInstallerUrl('linux-arm64')).toBe('https://download.deepseek.com/desktop/dsh-latest-linux-arm64.AppImage')
+    expect(desktopWebsiteInstallerUrl('win-arm64')).toBe('https://download.deepseek.com/desktop/dsh-latest-windows-arm64.exe')
     expect(desktopBuildRecordFilename('linux-x64')).toBe('linux-x64-release.json')
     expect(desktopBuildRecordFilename('linux-arm64')).toBe('linux-arm64-release.json')
     expect(() => resolveDesktopUploadConfig({
@@ -152,11 +155,12 @@ it.each([
   ['win-x64', 'dsh-latest-windows-x64.exe'],
   ['linux-x64', 'dsh-latest-linux-x64.AppImage'],
   ['linux-arm64', 'dsh-latest-linux-arm64.AppImage'],
+  ['win-arm64', 'dsh-latest-windows-arm64.exe'],
 ] as const)('uses the production origin for website target %s', (target, filename) => {
   expect(desktopWebsiteInstallerUrl(target)).toBe(`https://download.deepseek.com/desktop/${filename}`)
 })
 
-it.each([['darwin', 'arm64', 'mac-arm64', 'stable-mac.yml'], ['darwin', 'x64', 'mac-x64', 'stable-mac.yml'], ['win32', 'x64', 'win-x64', 'stable.yml']] as const)
+it.each([['darwin', 'arm64', 'mac-arm64', 'stable-mac.yml'], ['darwin', 'x64', 'mac-x64', 'stable-mac.yml'], ['win32', 'x64', 'win-x64', 'stable.yml'], ['win32', 'arm64', 'win-arm64', 'stable.yml']] as const)
 ('routes stable metadata and binaries separately for %s %s', (platform, arch, target, filename) => {
   const config = resolveDesktopAutoUpdateConfig({ DSH_DESKTOP_AUTO_UPDATE_ENV: 'production', DSH_DESKTOP_UPDATE_CHANNEL: 'stable' }, platform, arch)
   expect(config.channel).toBe('stable')
@@ -168,7 +172,7 @@ it.each([['darwin', 'arm64', 'mac-arm64', 'stable-mac.yml'], ['darwin', 'x64', '
 
 
 it.each(['stable', 'develop', 'nightly'] as const)('isolates %s binaries while preserving feed paths', (channel) => {
-  for (const [platform, arch, target] of [['darwin', 'arm64', 'mac-arm64'], ['win32', 'x64', 'win-x64']] as const) {
+  for (const [platform, arch, target] of [['darwin', 'arm64', 'mac-arm64'], ['win32', 'x64', 'win-x64'], ['win32', 'arm64', 'win-arm64']] as const) {
     const config = resolveDesktopAutoUpdateConfig({ DSH_DESKTOP_AUTO_UPDATE_ENV: 'production',
       DSH_DESKTOP_UPDATE_CHANNEL: channel }, platform, arch)
     expect(config.keyPrefix).toBe(`dsh-desk/feeds/${target}`)

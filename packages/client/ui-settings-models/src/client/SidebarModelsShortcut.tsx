@@ -4,7 +4,7 @@
  * The settings panel owns its own navigation: its sections are rendered by
  * the shell that declares `sidebar.settings`, and that section seat is not
  * this package's to render. The shortcut therefore drives the panel through
- * the `settingsShell` service ui-settings-general provides, opening the panel
+ * the `settingsNavigation` service ui-settings-general provides, opening the panel
  * directly on this feature's section.
  */
 import { IconSparkleRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'

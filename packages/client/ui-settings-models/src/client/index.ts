@@ -18,10 +18,12 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: pulls the ctx.remote merge and the forwarded-event key face
 // (settings/credentials invalidations ride the allowlist) into this program.
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import { auxiliaryActions } from './AuxiliaryModels.tsx'
+import { registerPluginModels } from './PluginModels.tsx'
 import { ModelsSection } from './ModelsSection.tsx'
 import type { ModelsSectionInjected } from './ModelsSection.tsx'
 // Type-only: pulls this package's SlotMap merge (the 'settings.models.*'
-// child slots) and the settings shell's Context merge (the settingsShell
+// child slots) and the settings shell's Context merge (the settingsNavigation
 // service the sidebar shortcut drives the panel through).
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings-general/client'
@@ -77,7 +79,7 @@ export function refreshIfLoaded(controller: ModelsSettingsStore): void {
  * constrained; registration depends on each slot through `slots.inject()`.
  */
 export const inject = [
-  'slots', 'locale', 'remote', 'remote.credentials', 'remote.llm', 'remote.settings', 'remote.models',
+  'slots', 'locale', 'remote', 'remote:credentials', 'remote:llm', 'remote:settings', 'remote:models',
   'configForms', 'settingsSchema',
 ]
 
@@ -112,6 +114,15 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
     schema,
     t,
   })
+  ctx.inject(['modelDirectories'], (child) => {
+    const settings = child.configForms.describe()
+    const catalog = child.modelDirectories.catalogState
+    registerPluginModels(child, {
+      ...auxiliaryActions(controller, operations),
+      t, hooks: { settings, catalog },
+      reload: () => controller.reloadAuxiliary(),
+    })
+  })
   const deepSeekOnboardingInjected = (): DeepSeekOnboardingInjected => ({
     track: (name, attributes) => ctx.get('productAnalytics')?.track(name, attributes),
     controller,
@@ -139,6 +150,8 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
       ctx.remote.$on('credentials/record-updated', refreshModels),
       ctx.remote.$on('credentials/reference-updated', refreshModels),
       ctx.remote.$on('llm/adapters-updated', refreshModels),
+      ctx.remote.$on('llm/models-updated', refreshModels),
+      ctx.remote.$on('auxiliary-model/changed', refreshModels),
       ctx.on('connection/reset', refreshModels),
     ]
     return () => {
@@ -168,13 +181,13 @@ export function apply(ctx: ClientContext, config: SyncedConfig<ModelsConfig>): v
   // the Settings row so the models that drive every session stay reachable
   // without opening Settings first. It opens the panel's Models section through
   // the shell's navigation service rather than rendering the section itself.
-  ctx.inject(['settingsShell'], shellCtx => shellCtx.slots.inject('sidebar.footer.action', () => shellCtx.slots.register({
+  ctx.inject(['settingsNavigation'], shellCtx => shellCtx.slots.inject('sidebar.footer.action', () => shellCtx.slots.register({
     name: 'sidebar.footer.action',
     id: 'models-shortcut',
     locale: NS,
     order: 20,
     inject: (): ModelsShortcutInjected => ({
-      openModelsSection: () => { shellCtx.settingsShell.openSection('models') },
+      openModelsSection: () => { shellCtx.settingsNavigation.open({ section: 'models' }) },
     }),
   }, ModelsShortcut)))
   ctx.slots.inject('settings.onboarding', () => ctx.slots.register({

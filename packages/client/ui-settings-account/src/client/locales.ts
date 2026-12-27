@@ -200,6 +200,12 @@ export const en = {
   onboardingSignInRequired: 'Sign in to 益办公 before the workspace opens.',
   onboardingSignInDescription: 'Sign in to start; every conversation and file stays on the intranet.',
   onboardingSignInAction: 'Sign in',
+  greetingMorning: 'Good morning, let curiosity lead the way',
+  greetingCreateToday: 'What do you want to create today?',
+  greetingDeepDive: 'Time for a deep dive',
+  greetingWelcomeBack: 'Welcome back, got a new idea?',
+  greetingEvening: "Let's explore the edges of intelligence",
+  greetingLateNight: "What's on your mind tonight?",
 } as const
 /** Account locale keys. */
 export type AccountKey = keyof typeof en
@@ -239,6 +245,12 @@ export const zh: Record<AccountKey, string> = {
   onboardingSignInRequired: '请先登录益办公，完成后才能进入工作区。',
   onboardingSignInDescription: '登录后即可开始使用；所有对话与文件都留在内网。',
   onboardingSignInAction: '登录',
+  greetingMorning: '早上好，带着好奇心出发吧',
+  greetingCreateToday: '今天想创造什么？',
+  greetingDeepDive: '开始深度求索吧',
+  greetingWelcomeBack: '欢迎回来，有新想法了吗？',
+  greetingEvening: '一起探索智能的边界',
+  greetingLateNight: '夜深了，在想什么？',
 }
 
 /** Japanese copy, checked against the English keys. */
@@ -302,6 +314,12 @@ export const ja = {
   onboardingSignInRequired: '益办公にサインインしてからワークスペースを開きます。',
   onboardingSignInDescription: 'サインインすると、すべての会話とファイルはイントラネット内に保存されます。',
   onboardingSignInAction: 'サインイン',
+  'greetingMorning': 'おはようございます、好奇心の向くままに',
+  'greetingCreateToday': '今日は何を作りますか？',
+  'greetingDeepDive': 'じっくり掘り下げましょう',
+  'greetingWelcomeBack': 'おかえりなさい、何か新しいアイデアは？',
+  'greetingEvening': '知能の境界を一緒に探りましょう',
+  'greetingLateNight': '今夜は何を考えていますか？',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -340,6 +358,12 @@ export const es = {
   onboardingSignInRequired: 'Inicia sesión en 益办公 antes de abrir el espacio de trabajo.',
   onboardingSignInDescription: 'Inicia sesión para empezar; todas las conversaciones y archivos permanecen en la intranet.',
   onboardingSignInAction: 'Iniciar sesión',
+  greetingMorning: 'Buenos días, que la curiosidad te guíe',
+  greetingCreateToday: '¿Qué quieres crear hoy?',
+  greetingDeepDive: 'Hora de profundizar',
+  greetingWelcomeBack: 'Hola de nuevo, ¿alguna idea nueva?',
+  greetingEvening: 'Exploremos los límites de la inteligencia',
+  greetingLateNight: '¿Qué tienes en mente esta noche?',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -378,6 +402,12 @@ export const fr = {
   onboardingSignInRequired: 'Connectez-vous à 益办公 avant d\'ouvrir l\'espace de travail.',
   onboardingSignInDescription: 'Connectez-vous pour commencer ; toutes les conversations et fichiers restent sur l\'intranet.',
   onboardingSignInAction: 'Se connecter',
+  greetingMorning: 'Bonjour, laissez la curiosité vous guider',
+  greetingCreateToday: "Que voulez-vous créer aujourd'hui\u00A0?",
+  greetingDeepDive: "Il est temps d'approfondir",
+  greetingWelcomeBack: 'Bon retour, une nouvelle idée\u00A0?',
+  greetingEvening: "Explorons les frontières de l'intelligence",
+  greetingLateNight: 'À quoi pensez-vous cette nuit\u00A0?',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -416,44 +446,56 @@ export const de = {
   onboardingSignInRequired: 'Melden Sie sich bei 益办公 an, bevor der Arbeitsbereich geöffnet wird.',
   onboardingSignInDescription: 'Melden Sie sich an, um zu beginnen; alle Unterhaltungen und Dateien bleiben im Intranet.',
   onboardingSignInAction: 'Anmelden',
+  greetingMorning: 'Guten Morgen, folgen Sie Ihrer Neugier',
+  greetingCreateToday: 'Was möchten Sie heute erstellen?',
+  greetingDeepDive: 'Zeit, tiefer einzutauchen',
+  greetingWelcomeBack: 'Willkommen zurück, eine neue Idee?',
+  greetingEvening: 'Erkunden wir die Grenzen der Intelligenz',
+  greetingLateNight: 'Was beschäftigt Sie heute Nacht?',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
 export const ru = {
   ...whatsNewEn,
   modelSignInRequired: 'Модель недоступна. Пожалуйста, войдите в систему и повторите попытку.',
-  sessionExpired: 'Вы вышли из своей учетной записи, пожалуйста, войдите снова.',
+  sessionExpired: 'Срок действия входа истек. Пожалуйста, войдите снова.',
   ...onboardingRu,
-  close: 'Закрыть', addApiKey: 'Добавить ключ API', retry: 'Войдите снова',
-  loginTitle: 'Начать', loginDescription: 'Войдите в свою учетную запись DeepSeek или добавьте ключ API, чтобы начать. Ваши проекты и файлы хранятся локально.',
-  browserTitle: 'Ожидание входа в систему', browserPrompt: 'Страница не открылась автоматически? ', copyLink: 'Скопировать ссылку для входа', copiedLink: 'Ссылка скопирована', copyFailed: 'Не удалось скопировать',
-  browserDescription: ', затем откройте его в браузере, чтобы завершить вход.',
+  close: 'Закрыть', addApiKey: 'Добавить ключ API', retry: 'Войти снова',
+  loginTitle: 'Начало работы', loginDescription: 'Войдите в свой аккаунт DeepSeek или добавьте ключ API, чтобы начать работу. Ваши проекты и файлы хранятся локально.',
+  browserTitle: 'Ожидание входа в систему', browserPrompt: 'Страница не открылась автоматически? ', copyLink: 'Скопируйте ссылку для входа', copiedLink: 'Ссылка скопирована', copyFailed: 'Не удалось скопировать',
+  browserDescription: ', затем откройте ее в браузере, чтобы завершить вход.',
   timeoutTitle: 'Время входа в систему истекло', timeoutDescription: 'Войдите еще раз, чтобы продолжить.',
   failureTitle: 'Не удалось войти в систему',
   platformFailed: 'Не удалось завершить операцию. Попробуйте еще раз.', platformRetry: 'Повторить',
   loading: 'Загрузка…', backToHarness: 'Вернуться к DeepSeek Harness',
   settings: 'Настройки', contactUs: 'Обратная связь', menu: 'Меню аккаунта',
-  nav: 'Аккаунт', signedIn: 'Вошёл в DeepSeek', signedOut: 'Не авторизован',
+  nav: 'Аккаунт', signedIn: 'Выполнен вход в DeepSeek', signedOut: 'Вход не выполнен',
   signIn: 'Войти', signOut: 'Выйти',
-  signOutUnknownDescription: 'Не удалось проверить запущенные задачи. Выход из системы может прервать выполнение задач с использованием этой учетной записи. Выйти сейчас?',
-  signOutDescription: 'Выход из системы не приведет к удалению данных. Вы можете снова войти в эту учетную запись.',
+  signOutUnknownDescription: 'Не удалось проверить запущенные задачи. Выход из системы может прервать задачи, использующие этот аккаунт. Выйти сейчас?',
+  signOutDescription: 'Выход из системы не приведет к удалению данных. Вы сможете снова войти в этот аккаунт.',
   signOutRunningDescription: 'Задачи в настоящее время выполняются. Выход из системы прервет их. Выйти сейчас?', cancel: 'Отмена', open: 'Открыть браузер',
-  initializing: 'Начинаем вход…', waiting: 'Продолжить в браузере',
+  initializing: 'Запуск входа…', waiting: 'Продолжите в браузере',
   completing: 'Завершение входа…', expired: 'Срок действия входа истек. Попробуйте еще раз.',
   failed: 'Не удалось завершить операцию. Попробуйте еще раз.',
   noResponse: 'Что-то пошло не так. Пожалуйста, проверьте сетевое соединение и повторите попытку.',
-  settingsSignedOutTitle: 'Вы не вошли в DeepSeek Harness.',
-  settingsSignedOutDescription: 'Войдите в DeepSeek Harness, чтобы получить специальный ключ API.',
-  signInDescription: 'Используйте свою учетную запись DeepSeek, чтобы начать.',
-  profileUnavailable: 'Детали аккаунта пока недоступны.',
-  balance: 'Пополненный баланс', bonusBalance: 'Предоставленный баланс', balanceUnavailable: 'Посмотреть на платформе', balanceSignedOut: 'Войдите, чтобы просмотреть',
+  settingsSignedOutTitle: 'Вы не вошли в DeepSeek Harness',
+  settingsSignedOutDescription: 'Войдите в DeepSeek Harness, чтобы получить персональный ключ API',
+  signInDescription: 'Используйте свой аккаунт DeepSeek, чтобы начать работу.',
+  profileUnavailable: 'Сведения об аккаунте пока недоступны.',
+  balance: 'Пополненный баланс', bonusBalance: 'Бонусный баланс', balanceUnavailable: 'Посмотреть на платформе', balanceSignedOut: 'Войдите, чтобы просмотреть',
   accountInfo: 'Дополнительная информация об аккаунте', more: 'Ещё', usage: 'Посмотреть использование', topUp: 'Пополнить',
   quotaTitle: 'Нет доступного баланса',
-  quotaDescription: 'DeepSeek Harness не может запустить новую задачу с этой учетной записью, если на ней нет баланса. Хотите пополнить счет? Вы также можете пополнить счет позже в «Настройки» → «Аккаунт».',
+  quotaDescription: 'DeepSeek Harness не может запустить новую задачу с этим аккаунтом, если на нем нет доступного баланса. Хотите пополнить баланс? Вы также можете сделать это позже в разделе «Настройки» → «Аккаунт».',
   quotaTopUp: 'Пополнить',
   onboardingSignInRequired: 'Войдите в 益办公, чтобы открыть рабочее пространство.',
   onboardingSignInDescription: 'Войдите, чтобы начать; все диалоги и файлы остаются в интрасети.',
   onboardingSignInAction: 'Войти',
+  greetingMorning: 'Доброе утро, пусть вас ведёт любопытство',
+  greetingCreateToday: 'Что вы хотите создать сегодня?',
+  greetingDeepDive: 'Время погрузиться глубже',
+  greetingWelcomeBack: 'С возвращением, есть новая идея?',
+  greetingEvening: 'Давайте исследуем границы интеллекта',
+  greetingLateNight: 'О чём вы думаете этой ночью?',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -492,4 +534,10 @@ export const pt = {
   onboardingSignInRequired: 'Inicie sessão no 益办公 antes de abrir a área de trabalho.',
   onboardingSignInDescription: 'Inicie sessão para começar; todas as conversas e ficheiros permanecem na intranet.',
   onboardingSignInAction: 'Iniciar sessão',
+  greetingMorning: 'Bom dia, deixe a curiosidade guiar você',
+  greetingCreateToday: 'O que você quer criar hoje?',
+  greetingDeepDive: 'Hora de mergulhar fundo',
+  greetingWelcomeBack: 'Olá de novo, alguma ideia nova?',
+  greetingEvening: 'Vamos explorar os limites da inteligência',
+  greetingLateNight: 'O que você tem em mente esta noite?',
 } satisfies Record<keyof typeof en, string>

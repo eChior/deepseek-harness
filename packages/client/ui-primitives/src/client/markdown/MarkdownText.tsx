@@ -1,14 +1,7 @@
 /**
- * Untrusted assistant-Markdown renderer over the direct mdast pipeline:
- * `parse.ts` grammars, the incremental streaming parser, and `render.tsx`.
- * While a message streams, all but the trailing two blocks freeze as cached
- * React elements and only the source tail behind them re-parses per chunk,
- * so per-chunk work tracks the tail size instead of the whole reply. Frozen
- * blocks keep their source-offset keys when they cross the freeze boundary,
- * so React reconciles instead of remounting. Known deviation while
- * streaming: a reference-style link or footnote whose definition sits on the
- * other side of the freeze boundary renders literally until the settled
- * full parse self-heals it.
+ * Reuses settled Markdown blocks by source offset so React preserves their identity. Cross-block
+ * references can remain literal until the final full parse.
+ * @see [Streaming markdown](../../../README.md#streaming-markdown)
  */
 
 import { memo, useMemo, useRef } from 'react'
@@ -35,6 +28,7 @@ function renderSettled(
   pathImages: MarkdownPathImages | undefined,
   omitHtml: boolean,
   transformText: ((value: string) => ReactNode) | undefined,
+  textInteractionSource: boolean,
 ): ReactNode[] {
   const root = parseGfmWithMath(text)
   const targets = createReferenceTargets()
@@ -45,6 +39,7 @@ function renderSettled(
     fileMentions,
     pathImages,
     omitHtml,
+    textInteractionSource,
     targets,
     footnoteOrder: [],
     footnoteCounts: new Map(),
@@ -216,7 +211,7 @@ export const MarkdownText = memo(function MarkdownText({
   const children = useMemo(() => {
     if (!streaming) {
       streamRef.current = null
-      return renderSettled(text, labels, fileMentions, pathImages, omitHtml, transformText)
+      return renderSettled(text, labels, fileMentions, pathImages, omitHtml, transformText, textInteractionSource)
     }
     if (streamRef.current === null || streamLabelsRef.current !== labels
       || streamRef.current.omitHtml !== omitHtml || streamTransformRef.current !== transformText) {
@@ -225,7 +220,7 @@ export const MarkdownText = memo(function MarkdownText({
       streamTransformRef.current = transformText
     }
     return streamRef.current.render(text)
-  }, [text, streaming, labels, fileMentions, pathImages, transformText, omitHtml])
+  }, [text, streaming, labels, fileMentions, pathImages, transformText, omitHtml, textInteractionSource])
   return <div className={clsx(css.markdown, variant === 'compact' && css.compact)}
     data-text-interaction-source={textInteractionSource ? '' : undefined}
     data-markdown-variant={variant === 'compact' ? variant : undefined}

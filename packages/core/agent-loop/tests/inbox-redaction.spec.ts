@@ -55,6 +55,7 @@ function stubAgent(id: SessionId, ctx: Context, session: Session): Agent {
     followup: () => {},
     steer: () => {},
     inject: () => {},
+    wake: () => {},
     cancel() {},
     runMaintenance: task => task(new AbortController().signal),
     whenIdle: () => Promise.resolve(),

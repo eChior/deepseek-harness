@@ -662,6 +662,13 @@ it('reads the account again when the user returns from the top-up view, and not 
     if (reason === 'returned' && page === 'top-up') void refreshAfterReturn(undefined, operations.refreshAccount)
   })
   const globals = { useDocumentPortal: () => Portal } as Partial<GlobalStandardProps> as GlobalStandardProps
+  const controls = document.createElement('div')
+  controls.dataset.windowControls = ''
+  controls.inert = false
+  const menu = document.createElement('div')
+  menu.inert = false
+  document.body.append(controls, menu)
+  onTestFinished(() => { controls.remove(); menu.remove() })
   render(<>
     <AccountSection {...globals} {...operations}
       useAccount={selector => selector(operations.hooks.account.getSnapshot())}
@@ -675,14 +682,19 @@ it('reads the account again when the user returns from the top-up view, and not 
   // Opening the top-up view and coming back is the recharge return, so it reads.
   await act(async () => { opener('top-up') })
   expect(platform.open).toHaveBeenCalledWith('top-up', expect.anything())
+  expect(controls.inert).toBe(false)
+  expect(menu.inert).toBe(true)
   expect(operations.refreshAccount).not.toHaveBeenCalled()
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.backToHarness })) })
+  expect(menu.inert).toBe(false)
   // The page leaves immediately and the account reads settle behind it.
   expect(screen.queryByRole('dialog')).toBeNull()
   await vi.waitFor(() => { expect(operations.refreshAccount).toHaveBeenCalledOnce() })
   // Opening the usage destination and coming back reads nothing.
   await act(async () => { opener('usage') })
   expect(platform.open).toHaveBeenCalledWith('usage', expect.anything())
+  expect(controls.inert).toBe(false)
+  expect(menu.inert).toBe(true)
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: en.backToHarness })) })
   // Usage changed nothing the account owns, so returning from it reads nothing.
   expect(operations.refreshAccount).toHaveBeenCalledOnce()

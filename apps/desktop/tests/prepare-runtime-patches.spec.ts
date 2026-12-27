@@ -43,7 +43,7 @@ it('classifies the current workspace and shares only runtime patch bytes', () =>
   const before = readFileSync(join(repository, 'pnpm-lock.yaml'))
   const plan = prepareRuntimePatches(project, repository)
   expect(plan.patches.map(entry => entry.spec)).toEqual([
-    '@earendil-works/pi-ai@1.9.0', '@michengai/dsh-skills-manager@1.5.22',
+    '@earendil-works/pi-ai@1.11.0', '@michengai/dsh-skills-manager@1.5.22',
     'dsh-think-zh@1.1.2', 'dsh-weknora-panel@1.2.1',
     'node-pty@1.2.0-beta.15',
   ])
@@ -52,7 +52,7 @@ it('classifies the current workspace and shares only runtime patch bytes', () =>
   expect(plan.workspaceOnly).toContain('lexical')
   const settings = yaml.load(readFileSync(join(project, 'pnpm-workspace.yaml'), 'utf8')) as { overrides: Record<string, string> }
   expect(settings.overrides['@earendil-works/pi-ai']).toBeUndefined()
-  expect(settings.overrides['@earendil-works/pi-ai@^1.9.0']).toBe('1.9.0')
+  expect(settings.overrides['@earendil-works/pi-ai@^1.11.0']).toBe('1.11.0')
   expect(readFileSync(join(repository, 'pnpm-lock.yaml'))).toEqual(before)
   writeFileSync(join(project, 'pnpm-lock.yaml'), yaml.dump({
     patchedDependencies: Object.fromEntries(plan.patches.map(entry => [entry.spec, entry.hash])),
