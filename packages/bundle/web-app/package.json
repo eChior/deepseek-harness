@@ -244,7 +244,7 @@
     "@michengai/dsh-archive-manager": "1.12.2",
     "@michengai/dsh-skills-manager": "1.5.29",
     "commander": "^15.0.0",
-    "dsh-better-sidebar": "0.36.0",
+    "dsh-better-sidebar": "0.37.0",
     "dsh-notify-me": "1.28.19",
     "dsh-rewind-plugin": "0.30.0",
     "dsh-think-zh": "https://codeload.github.com/Len7183/DSH-Think-zh/tar.gz/31793af7851717235271d0644726568786f05cfb",
