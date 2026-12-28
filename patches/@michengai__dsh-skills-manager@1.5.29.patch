@@ -1,8 +1,8 @@
 diff --git a/lib/repositories.js b/lib/repositories.js
-index d1f8a88..a0abc60 100644
+index d1f8a88..ba25f6f 100644
 --- a/lib/repositories.js
 +++ b/lib/repositories.js
-@@ -166,6 +166,18 @@ function createRepositoryManager({
+@@ -166,6 +166,86 @@ function createRepositoryManager({
      const presets = presetRoots ?? await fetchPresetRoots();
      return selectInstallRecord(records, input, registered, missing, presets);
    };
@@ -18,10 +18,78 @@ index d1f8a88..a0abc60 100644
 +    return { version: 1, repositories: [], installs: [] };
 +  }
 +}
++  async function recoverStoredState() {
++    const backup = `${file}.bak-${Date.now()}-${randomUUID().slice(0, 8)}`;
++    try {
++      await fs.copyFile(file, backup);
++    } catch {
++      return void 0;
++    }
++    let raw;
++    try {
++      raw = JSON.parse(await fs.readFile(file, "utf8"));
++    } catch {
++      raw = void 0;
++    }
++    const recovered = { version: 1, repositories: [], installs: [] };
++    if (raw && typeof raw === "object") {
++      for (const repo of Array.isArray(raw.repositories) ? raw.repositories : []) {
++        if (!repo || typeof repo !== "object") continue;
++        try {
++          const url = typeof repo.url === "string" && repo.url ? repo.url : `${typeof repo.owner === "string" ? repo.owner : ""}/${typeof repo.name === "string" ? repo.name : ""}`;
++          const source = parseRepositoryInput({ url, ref: repo.ref, subdirectory: repo.subdirectory });
++          const id = hash(JSON.stringify(source)).slice(0, 24);
++          const skills = (Array.isArray(repo.skills) ? repo.skills : []).filter((skill) => {
++            if (!skill || typeof skill.name !== "string" || typeof skill.description !== "string" || typeof skill.body !== "string" || typeof skill.valid !== "boolean" || !/^[a-f0-9]{64}$/.test(skill.documentHash || "")) return false;
++            try { safePath(skill.path, true); return true; } catch { return false; }
++          });
++          const commit = repo.commit === null || (typeof repo.commit === "string" && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(repo.commit)) ? repo.commit : null;
++          recovered.repositories.push({
++            ...source,
++            id,
++            skills,
++            commit,
++            refreshedAt: typeof repo.refreshedAt === "string" ? repo.refreshedAt : null,
++            error: repo.error && typeof repo.error === "object" ? repo.error : null
++          });
++        } catch {
++        }
++      }
++      for (const record of Array.isArray(raw.installs) ? raw.installs : []) {
++        try {
++          validateStoredState({ version: 1, repositories: [], installs: [record] });
++          recovered.installs.push(record);
++        } catch {
++        }
++      }
++      const catalogInstalls = [];
++      for (const item of Array.isArray(raw.catalogInstalls) ? raw.catalogInstalls : []) {
++        try {
++          validateStoredState({ version: 1, repositories: [], installs: [], catalogInstalls: [item] });
++          catalogInstalls.push(item);
++        } catch {
++        }
++      }
++      if (catalogInstalls.length > 0) recovered.catalogInstalls = catalogInstalls;
++    }
++    if (recovered.repositories.length === 0) recovered.repositories = seededState().repositories;
++    try {
++      validateStoredState(recovered);
++    } catch {
++      return void 0;
++    }
++    try {
++      await fs.mkdir(managerHomePath(), { recursive: true });
++      await fs.writeFile(file, JSON.stringify(recovered, null, 2), "utf8");
++    } catch {
++      return void 0;
++    }
++    return recovered;
++  }
    async function read() {
      try {
        const homeLstat = await fs.lstat(managerHomePath());
-@@ -176,6 +188,7 @@ function createRepositoryManager({
+@@ -176,6 +256,7 @@ function createRepositoryManager({
        const value = JSON.parse(await fs.readFile(file, "utf8"));
        validateStoredState(value);
        for (const repo of value.repositories) {
@@ -29,12 +97,14 @@ index d1f8a88..a0abc60 100644
          if (repo.url) {
            try {
              const fresh = parseRepositoryInput({ url: repo.url, ref: repo.ref, subdirectory: repo.subdirectory });
-@@ -188,7 +201,7 @@ function createRepositoryManager({
+@@ -188,7 +269,9 @@ function createRepositoryManager({
        return value;
      } catch (caught) {
        const error = caught;
 -      if (error.code === "ENOENT") return { version: 1, repositories: [], installs: [] };
 +      if (error.code === "ENOENT") return seededState();
++      const recovered = await recoverStoredState();
++      if (recovered !== void 0) return recovered;
        throw failure("\u4ED3\u5E93\u72B6\u6001\u6587\u4EF6\u635F\u574F\u6216\u65E0\u6CD5\u8BFB\u53D6\uFF0C\u8BF7\u4FDD\u7559\u6587\u4EF6\u5E76\u4FEE\u590D\u540E\u91CD\u8BD5", "error.repo.state");
      }
    }
