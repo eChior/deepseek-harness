@@ -246,7 +246,7 @@
     "commander": "^15.0.0",
     "dsh-better-sidebar": "0.37.0",
     "dsh-notify-me": "1.28.19",
-    "dsh-rewind-plugin": "0.30.0",
+    "dsh-rewind-plugin": "0.30.1",
     "dsh-think-zh": "https://codeload.github.com/Len7183/DSH-Think-zh/tar.gz/31793af7851717235271d0644726568786f05cfb",
     "dsh-weknora-panel": "https://codeload.github.com/eChior/dsh-weknora-panel/tar.gz/16230692d6b0e8090f3152f6f9f13d574e3dafc1",
     "dshmarket": "1.89.1",
