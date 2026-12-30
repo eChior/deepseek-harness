@@ -70,9 +70,31 @@ internal static class Win32
     internal static nint WindowFromPoint(Point point) => IsWindows7 ? WindowFromPhysicalPoint(point) : WindowFromPointCore(point);
     internal static bool ScreenToClient(nint window, ref Point point)
     {
-        if (IsWindows7) PhysicalToLogicalPoint(GetAncestor(window, 2), ref point);
+        if (IsWindows7) PhysicalToLogicalPoint(GetAncestor(window, GA_ROOT), ref point);
         return ScreenToClientCore(window, ref point);
     }
+
+    // moveBy counts physical pixels from the middle of the client area, so on Windows 7 these two describe that area as
+    // the screen shows it. The conversion refuses points outside the window; the corners of a client area are inside.
+    internal static bool GetClientRect(nint window, out Rect rectangle)
+    {
+        if (!GetClientRectCore(window, out rectangle)) return false;
+        if (!IsWindows7 || rectangle.Width <= 0 || rectangle.Height <= 0) return true;
+        Point first = default, last = new() { X = rectangle.Right - 1, Y = rectangle.Bottom - 1 };
+        if (!PhysicalClientPoint(window, ref first) || !PhysicalClientPoint(window, ref last)) return false;
+        rectangle = new() { Right = last.X - first.X + 1, Bottom = last.Y - first.Y + 1 };
+        return true;
+    }
+    internal static bool ClientToScreen(nint window, ref Point point)
+    {
+        if (!IsWindows7) return ClientToScreenCore(window, ref point);
+        Point origin = default;
+        if (!PhysicalClientPoint(window, ref origin)) return false;
+        point = new() { X = origin.X + point.X, Y = origin.Y + point.Y };
+        return true;
+    }
+    private static bool PhysicalClientPoint(nint window, ref Point point)
+        => ClientToScreenCore(window, ref point) && LogicalToPhysicalPoint(window, ref point);
 
     [DllImport("combase.dll", EntryPoint = "RoInitialize")] private static extern int RoInitializeCore(uint initialization);
     [DllImport("combase.dll", EntryPoint = "RoUninitialize")] private static extern void RoUninitializeCore();
@@ -146,13 +168,17 @@ internal static class Win32
     [DllImport("user32.dll", EntryPoint = "GetDpiForWindow")] private static extern uint GetDpiForWindowCore(nint window);
     [DllImport("user32.dll", EntryPoint = "SetThreadDpiAwarenessContext")] private static extern nint SetThreadDpiAwarenessContextCore(nint context);
     [DllImport("user32.dll")] internal static extern nint MonitorFromWindow(nint window, uint flags);
-    [DllImport("shcore.dll")] internal static extern int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);
+    [DllImport("shcore.dll")] private static extern int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);
 
     // The display DPI of the window's monitor regardless of the window's DPI awareness, or 0 when unavailable.
-    internal static uint MonitorDpi(nint window) =>
-        IsWindows7 ? SystemDpi.Value
-            : GetDpiForMonitor(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, out var dpi, out _) == 0
-                ? dpi : 0;
+    // Windows 7 has one DPI for all monitors and no GetDpiForMonitor. Equal to GetDpiForWindow there, it leaves a point
+    // from ScreenToClient, which is in the window's own units already, as it is.
+    internal static uint MonitorDpi(nint window)
+    {
+        if (IsWindows7) return SystemDpi.Value;
+        return GetDpiForMonitor(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, out var dpi, out _) == 0
+            ? dpi : 0;
+    }
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool SetForegroundWindow(nint window);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool ShowWindowAsync(nint window, int command);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool GetGUIThreadInfo(uint thread, ref GuiThreadInfo info);
@@ -171,9 +197,11 @@ internal static class Win32
     [DllImport("user32.dll")] private static extern nint WindowFromPhysicalPoint(Point point);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool PhysicalToLogicalPoint(nint window, ref Point point);
     [DllImport("user32.dll")] internal static extern nint ChildWindowFromPointEx(nint parent, Point point, uint flags);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool LogicalToPhysicalPoint(nint window, ref Point point);
+    [DllImport("user32.dll", EntryPoint = "GetClientRect")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool GetClientRectCore(nint window, out Rect rectangle);
+    [DllImport("user32.dll", EntryPoint = "ClientToScreen")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ClientToScreenCore(nint window, ref Point point);
     [DllImport("user32.dll", EntryPoint = "ScreenToClient")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ScreenToClientCore(nint window, ref Point point);
-    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool GetClientRect(nint window, out Rect rectangle);
-    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool ClientToScreen(nint window, ref Point point);
+
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool IsChild(nint parent, nint window);
     [DllImport("user32.dll")] internal static extern uint GetDoubleClickTime();
     [DllImport("user32.dll", EntryPoint = "GetClassLongPtrW")] internal static extern nuint GetClassLongPtr(nint window, int index);

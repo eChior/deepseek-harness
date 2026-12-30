@@ -78,8 +78,9 @@ async function prepareElectron({ platform, arch }: DesktopTarget): Promise<strin
     await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'extract:electron', () => extractZip(archive, { dir: BUILD_PATHS.electron }))
   }
   const executable = preparedElectronExecutable(BUILD_PATHS.electron, platform)
-  // A Windows host may not run the target CPU. The workspace Electron is the same release and embeds the same Node.
-  const probe = platform === 'win32' ? require('electron') as string : executable
+  // A Windows host may not run the target CPU. The workspace Electron is the same release and embeds the same Node, but
+  // the Windows 7 build installs it without its binary, so a build for the host's own CPU asks the prepared one.
+  const probe = platform === 'win32' && arch !== process.arch ? require('electron') as string : executable
   return execFileSync(probe, ['-p', 'process.versions.node'], {
     encoding: 'utf8', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
   }).trim()

@@ -53,8 +53,10 @@ const PNPM_BUILD_STATE = BUILD_PATHS.dshPnpm
 const PACKAGE_SET_ROOT = BUILD_PATHS.packageSet
 const TARGET = desktopTargetPlatform(resolveDesktopBuildTarget())
 const NODE = preparedElectronExecutable(BUILD_PATHS.electron, TARGET.platform)
-// A Windows host may not run the target CPU, so pnpm runs under the workspace Electron of the same release.
-const BUILD_NODE = TARGET.platform === 'win32' ? createRequire(import.meta.url)('electron') as string : NODE
+// A Windows host may not run the target CPU; pnpm then runs under the workspace Electron of the same release. A build
+// for the host's own CPU keeps the prepared Electron: the Windows 7 build installs the workspace package without its binary.
+const BUILD_NODE = TARGET.platform === 'win32' && TARGET.arch !== process.arch
+  ? createRequire(import.meta.url)('electron') as string : NODE
 const PRIMARY_PNPM = join(RUNTIME_ROOT, 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs')
 const PNPM = existsSync(PRIMARY_PNPM) ? PRIMARY_PNPM : join(RUNTIME_ROOT, 'pnpm', 'bin', 'pnpm.mjs')
 
