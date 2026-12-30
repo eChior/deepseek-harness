@@ -6,7 +6,8 @@ import { basename, join } from 'node:path'
 import { zipSync } from 'fflate'
 import { expect, it } from 'vitest'
 import {
-  downloadPrimaryRuntimeAsset, primaryRuntimePayloadDigest, primaryRuntimePythonPackages, primaryRuntimeWheelArchive, primaryRuntimeWheels,
+  downloadPrimaryRuntimeAsset, primaryRuntimeNodeSha256, primaryRuntimePayloadDigest, primaryRuntimePythonPackages,
+  primaryRuntimeWheelArchive, primaryRuntimeWheels,
   prunePnpmForeignNativePackages, smokePrimaryRuntime, unpackPrimaryRuntimeWheel,
 } from './prepare.ts'
 import lock from './lock.json' with { type: 'json' }
@@ -76,6 +77,15 @@ it('installs the Windows 7 PDF wheels only in a Windows 7 runtime', () => {
   const win7 = primaryRuntimeWheels('win-x64', lock, true)
   expect(win7.length - base.length).toBe(18)
   expect(base.every(wheel => !('win7Shim' in wheel))).toBe(true)
+})
+
+it('selects the Windows 7 Node digest only for a Windows 7 runtime', () => {
+  const standard = primaryRuntimeNodeSha256('win-x64')
+  const win7 = primaryRuntimeNodeSha256('win-x64', lock, true)
+  expect(standard).toBe(lock.targets['win-x64'].nodeSha256)
+  expect(win7).toBe(lock.targets['win-x64'].nodeSha256Win7)
+  expect(win7).not.toBe(standard)
+  expect(primaryRuntimeNodeSha256('linux-x64', lock, true)).toBe(lock.targets['linux-x64'].nodeSha256)
 })
 
 it('locks the Windows 7 shim rebuilds by digest and takes them only from DSH_WIN7_PYTHON_WHEELS', async () => {

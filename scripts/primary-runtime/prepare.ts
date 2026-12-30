@@ -95,17 +95,37 @@ async function nodeArchive(filename: string, sha256: string, cache: string): Pro
   if (createHash('sha256').update(readFileSync(local)).digest('hex') !== sha256) throw new Error(`primary runtime: checksum mismatch for DSH_PRIMARY_RUNTIME_NODE_ARCHIVE=${local}`)
   return resolve(local)
 }
+
+/**
+ * Select the locked Node digest for a target. Windows 7 builds use a locally rebuilt Node archive whose digest
+ * differs from the official nodejs.org archive, so that digest is selected only when the Windows 7 payload is active.
+ * @param target - Target interpreter platform.
+ * @param runtimeLock - Locked interpreter and runtime inputs.
+ * @param includeWin7 - Whether the Windows 7 payload is being assembled.
+ * @returns Expected SHA-256 digest for the Node archive.
+ */
+export function primaryRuntimeNodeSha256(
+  target: PrimaryRuntimeTarget, runtimeLock: typeof lock = lock, includeWin7 = false,
+): string {
+  const artifact = runtimeLock.targets[target]
+  const win7 = includeWin7 && target === 'win-x64' && 'nodeSha256Win7' in artifact ? artifact.nodeSha256Win7 : undefined
+  return win7 ?? artifact.nodeSha256
+}
+
 /**
  * Prepare the locked standalone Node independently of Python and pnpm.
  * @param target - Target interpreter platform.
  * @param destination - Directory receiving bin/node and LICENSE.
  * @param cache - Verified archive cache.
+ * @param includeWin7 - Whether the Windows 7 payload is being assembled.
  * @returns Resolves after extracting the interpreter.
  */
-export async function downloadNodeRuntime(target: PrimaryRuntimeTarget, destination: string, cache: string): Promise<void> {
+export async function downloadNodeRuntime(
+  target: PrimaryRuntimeTarget, destination: string, cache: string, includeWin7 = false,
+): Promise<void> {
   const artifact = lock.targets[target]
   const filename = `node-v${lock.nodeVersion}-${artifact.nodeArchive}`
-  const archive = await nodeArchive(filename, artifact.nodeSha256, cache)
+  const archive = await nodeArchive(filename, primaryRuntimeNodeSha256(target, lock, includeWin7), cache)
   const staging = mkdtempSync(join(tmpdir(), 'dsh-node-'))
   try {
     if (target.startsWith('win-')) await extractZip(archive, { dir: staging })
@@ -313,7 +333,7 @@ export async function preparePrimaryRuntime(options: PreparePrimaryRuntimeOption
     let pnpmVersion: string | undefined
     if (!options.pythonOnly) {
       const node = join(dependencies, 'node')
-      await downloadNodeRuntime(target, node, paths.downloads)
+      await downloadNodeRuntime(target, node, paths.downloads, includeWin7)
       mkdirSync(join(node, 'node_modules'))
       writeFileSync(join(node, 'node_modules', 'README.txt'), 'Reserved for bundled Node packages. pnpm uses its default installation directories.\n')
       if (options.pnpmArchive !== undefined) {
