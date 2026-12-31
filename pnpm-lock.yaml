@@ -4332,8 +4332,8 @@ importers:
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
       '@michengai/dsh-archive-manager':
-        specifier: 1.12.3
-        version: 1.12.3(253c313c1ff3a2aba360dcbdf7cfe8c6)
+        specifier: 1.12.4
+        version: 1.12.4(253c313c1ff3a2aba360dcbdf7cfe8c6)
       '@michengai/dsh-skills-manager':
         specifier: 1.5.30
         version: 1.5.30(patch_hash=a4b5396cadcef28573f02e3ee2ce8e30a1200c31f1d665892f2a75eebe67b970)(@deepseek-ai/cordis@vendor+cordis)(@deepseek-ai/dsh-client-locale@packages+client+locale)(@deepseek-ai/dsh-client-ui-primitives@packages+client+ui-primitives)(@deepseek-ai/dsh-client-ui-slots@packages+client+ui-slots)(@deepseek-ai/dsh-host-webserver@packages+host+webserver)(@deepseek-ai/dsh-session@packages+core+session)(@deepseek-ai/dsh-skill@packages+skill+skill)(@deepseek-ai/dsh-tools@packages+core+tools)(@deepseek-ai/dsh-web-app@0.4.0-rc.2(35e0602d20d8be026f950d4d8f647222))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -4344,11 +4344,11 @@ importers:
         specifier: 0.37.0
         version: 0.37.0(@deepseek-ai/cordis@vendor+cordis)(@deepseek-ai/dsh-agent@packages+core+agent)(@deepseek-ai/dsh-client-locale@packages+client+locale)(@deepseek-ai/dsh-client-ui-conversation@packages+client+ui-conversation)(@deepseek-ai/dsh-client-ui-input-trigger@packages+client+ui-input-trigger)(@deepseek-ai/dsh-client-ui-primitives@packages+client+ui-primitives)(@deepseek-ai/dsh-client-ui-settings@packages+client+ui-settings)(@deepseek-ai/dsh-client-ui-sidebar-right@packages+client+ui-sidebar-right)(@deepseek-ai/dsh-client-ui-slots@packages+client+ui-slots)(@deepseek-ai/dsh-host-webserver@packages+host+webserver)(@deepseek-ai/dsh-llm@packages+llm+llm)(@deepseek-ai/dsh-session@packages+core+session)(@deepseek-ai/dsh-settings@packages+settings+settings)(@deepseek-ai/dsh-subagent@0.4.0-rc.2(c4dba9bbd6f78c43b4bf3b210b404bd8))(@deepseek-ai/dsh-tools@packages+core+tools)(@deepseek-ai/schemastery@vendor+schemastery)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       dsh-notify-me:
-        specifier: 1.28.21
-        version: 1.28.21(@deepseek-ai/dsh-client-locale@packages+client+locale)
+        specifier: 1.28.22
+        version: 1.28.22(@deepseek-ai/dsh-client-locale@packages+client+locale)
       dsh-rewind-plugin:
-        specifier: 0.30.1
-        version: 0.30.1(@deepseek-ai/cordis@vendor+cordis)(@deepseek-ai/dsh-client-connection@packages+client+connection)(@deepseek-ai/dsh-client-locale@packages+client+locale)(@deepseek-ai/dsh-client-ui-commands@packages+client+ui-commands)(@deepseek-ai/dsh-client-ui-plugin-manager@packages+client+ui-plugin-manager)(@deepseek-ai/dsh-client-ui-primitives@packages+client+ui-primitives)(@deepseek-ai/dsh-client-ui-settings@packages+client+ui-settings)(@deepseek-ai/dsh-client-ui-slots@packages+client+ui-slots)(@deepseek-ai/dsh-fs@packages+fs+fs)(@deepseek-ai/dsh-home-paths@packages+util+home-paths)(@deepseek-ai/dsh-llm@packages+llm+llm)(@deepseek-ai/dsh-session@packages+core+session)(@deepseek-ai/dsh-settings@packages+settings+settings)(@deepseek-ai/dsh-tools@packages+core+tools)(@deepseek-ai/dsh-working-directory@packages+session+working-directory)(@deepseek-ai/schemastery@vendor+schemastery)
+        specifier: 0.30.2
+        version: 0.30.2(@deepseek-ai/cordis@vendor+cordis)(@deepseek-ai/dsh-client-connection@packages+client+connection)(@deepseek-ai/dsh-client-locale@packages+client+locale)(@deepseek-ai/dsh-client-ui-commands@packages+client+ui-commands)(@deepseek-ai/dsh-client-ui-plugin-manager@packages+client+ui-plugin-manager)(@deepseek-ai/dsh-client-ui-primitives@packages+client+ui-primitives)(@deepseek-ai/dsh-client-ui-settings@packages+client+ui-settings)(@deepseek-ai/dsh-client-ui-slots@packages+client+ui-slots)(@deepseek-ai/dsh-fs@packages+fs+fs)(@deepseek-ai/dsh-home-paths@packages+util+home-paths)(@deepseek-ai/dsh-llm@packages+llm+llm)(@deepseek-ai/dsh-session@packages+core+session)(@deepseek-ai/dsh-settings@packages+settings+settings)(@deepseek-ai/dsh-tools@packages+core+tools)(@deepseek-ai/dsh-working-directory@packages+session+working-directory)(@deepseek-ai/schemastery@vendor+schemastery)
       dsh-think-zh:
         specifier: https://codeload.github.com/Len7183/DSH-Think-zh/tar.gz/31793af7851717235271d0644726568786f05cfb
         version: https://codeload.github.com/Len7183/DSH-Think-zh/tar.gz/31793af7851717235271d0644726568786f05cfb(patch_hash=b24c990f6d0f944ead45e793b32d0b71245a8dcef34481d0861ee8186b3541fe)(@deepseek-ai/schemastery@vendor+schemastery)
@@ -29834,8 +29834,8 @@ packages:
   '@mermaid-js/parser@1.2.1':
     resolution: {integrity: sha512-n12NohV3mrUyUL2o93IgG/ifeW9FTyeJn3zDxkhwa8MJ9Fxg3HQMlA3RiGmD/3UnJvheztkjjQAjA2T4LmUcpw==}
 
-  '@michengai/dsh-archive-manager@1.12.3':
-    resolution: {integrity: sha512-BvWx4k+f21U3oXBHyNXaOvNl/K8u9B/wFg0Uwofs23zHWm51VnACDXGrpd3MNx/gQnlThPamPxgd9HS1l4UWBg==}
+  '@michengai/dsh-archive-manager@1.12.4':
+    resolution: {integrity: sha512-QbBBZibqG4yM160eKQD6UGP8+lhNhjgymB7yv9aPvttpMkThCplWLezpJ/GLyes25W+KqXwevVoh7vw3K7fPlA==}
     engines: {dsh: '>=0.2.2-rc.1 <0.5.0-0', node: ^22.19.0 || >=24.0.0}
     peerDependencies:
       '@deepseek-ai/cordis': '>=4.0.1 <5.0.0'
@@ -32764,8 +32764,8 @@ packages:
       '@deepseek-ai/dsh-client-ui-sidebar-right':
         optional: true
 
-  dsh-notify-me@1.28.21:
-    resolution: {integrity: sha512-iLnGAQhJmHUJfloPhTF8dwIBg2zYx4Qhlw38+rBQjUEpxzoVZUFTp0GqJhzDUDjQ34CHqYwQoMRrcnq4R6FbNQ==}
+  dsh-notify-me@1.28.22:
+    resolution: {integrity: sha512-chvzXdhts72ch96SiGtLii6Ug3lKJOT7JO4dX0fcCcrbEbWusdwr8pmaWHhPHKYPQxiFRtVWicvax76JqZQFJw==}
     engines: {node: '>=18'}
     peerDependencies:
       '@deepseek-ai/dsh-client-locale': ^0.1.0-rc.6 || ^0.1.1-rc.2 || ^0.1.2-rc.1 || ^0.1.5-rc.1 || >=0.1.6-alpha.2 <0.2.0-0 || >=0.2.0-rc.1 <0.3.0-0 || >=0.3.0-0 <0.4.0-0 || >=0.4.0-alpha.1 <0.5.0-0
@@ -32773,8 +32773,8 @@ packages:
       '@deepseek-ai/dsh-client-locale':
         optional: true
 
-  dsh-rewind-plugin@0.30.1:
-    resolution: {integrity: sha512-Aya22XogC8PYioNowFY2JRvYComrG59xqEiFLwPGKtLghVr+UwtbQl6KIAdYA/J3bENdqXppuBQPWyFrirnbCg==}
+  dsh-rewind-plugin@0.30.2:
+    resolution: {integrity: sha512-f08VWKNx9VEvLPZ9Iuzio0564cWGdzGMC7x8ntC6CJyffVBy2JJBZEGambs918pBSs0rlu4pMlsDxpmKjdN0Tg==}
     engines: {dsh: '>=0.4.0-rc.1 <0.5.0-0'}
     peerDependencies:
       '@deepseek-ai/cordis': ^4.3.0
@@ -40800,7 +40800,7 @@ snapshots:
     dependencies:
       '@chevrotain/types': 11.1.2
 
-  '@michengai/dsh-archive-manager@1.12.3(253c313c1ff3a2aba360dcbdf7cfe8c6)':
+  '@michengai/dsh-archive-manager@1.12.4(253c313c1ff3a2aba360dcbdf7cfe8c6)':
     dependencies:
       '@deepseek-ai/cordis': link:vendor/cordis
       '@deepseek-ai/dsh-client-connection': link:packages/client/connection
@@ -43485,11 +43485,11 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  dsh-notify-me@1.28.21(@deepseek-ai/dsh-client-locale@packages+client+locale):
+  dsh-notify-me@1.28.22(@deepseek-ai/dsh-client-locale@packages+client+locale):
     optionalDependencies:
       '@deepseek-ai/dsh-client-locale': link:packages/client/locale
 
-  dsh-rewind-plugin@0.30.1(@deepseek-ai/cordis@vendor+cordis)(@deepseek-ai/dsh-client-connection@packages+client+connection)(@deepseek-ai/dsh-client-locale@packages+client+locale)(@deepseek-ai/dsh-client-ui-commands@packages+client+ui-commands)(@deepseek-ai/dsh-client-ui-plugin-manager@packages+client+ui-plugin-manager)(@deepseek-ai/dsh-client-ui-primitives@packages+client+ui-primitives)(@deepseek-ai/dsh-client-ui-settings@packages+client+ui-settings)(@deepseek-ai/dsh-client-ui-slots@packages+client+ui-slots)(@deepseek-ai/dsh-fs@packages+fs+fs)(@deepseek-ai/dsh-home-paths@packages+util+home-paths)(@deepseek-ai/dsh-llm@packages+llm+llm)(@deepseek-ai/dsh-session@packages+core+session)(@deepseek-ai/dsh-settings@packages+settings+settings)(@deepseek-ai/dsh-tools@packages+core+tools)(@deepseek-ai/dsh-working-directory@packages+session+working-directory)(@deepseek-ai/schemastery@vendor+schemastery):
+  dsh-rewind-plugin@0.30.2(@deepseek-ai/cordis@vendor+cordis)(@deepseek-ai/dsh-client-connection@packages+client+connection)(@deepseek-ai/dsh-client-locale@packages+client+locale)(@deepseek-ai/dsh-client-ui-commands@packages+client+ui-commands)(@deepseek-ai/dsh-client-ui-plugin-manager@packages+client+ui-plugin-manager)(@deepseek-ai/dsh-client-ui-primitives@packages+client+ui-primitives)(@deepseek-ai/dsh-client-ui-settings@packages+client+ui-settings)(@deepseek-ai/dsh-client-ui-slots@packages+client+ui-slots)(@deepseek-ai/dsh-fs@packages+fs+fs)(@deepseek-ai/dsh-home-paths@packages+util+home-paths)(@deepseek-ai/dsh-llm@packages+llm+llm)(@deepseek-ai/dsh-session@packages+core+session)(@deepseek-ai/dsh-settings@packages+settings+settings)(@deepseek-ai/dsh-tools@packages+core+tools)(@deepseek-ai/dsh-working-directory@packages+session+working-directory)(@deepseek-ai/schemastery@vendor+schemastery):
     optionalDependencies:
       '@deepseek-ai/cordis': link:vendor/cordis
       '@deepseek-ai/dsh-client-connection': link:packages/client/connection
